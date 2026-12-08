@@ -796,10 +796,12 @@ const CASES = [
     render: () => screen({ title: "Point photography", back: "cap-scan", result: { kind: "success", text: "Photos submitted" }, body: btn("Scan another package", "cap-scan", { primary: true }) }) },
   { id: "cap-unconfirmed", group: "点位拍照", name: "提交没有确认", when: "送出后对不上回执。先重试核对，不要再拍一套。", src: "CaptureActivity.readSubmission",
     render: () => screen({ title: "Point photography", back: "", status: "Photo delivery was not confirmed. Check the request before submitting again.", kind: "unconfirmed", body: `${btn("Retry this query", "cap-ack")}${btn("Back", "cap-ready")}` }) },
-  { id: "cap-group", group: "点位拍照", name: "换一组拍摄点", when: "商品有多套点位。换组会清掉当前这组已拍的照片。", src: "CaptureActivity.confirmGroup",
-    render: () => screen({ title: "Point photography", body: `<p class="plain">Handbags</p>${btn("Switch group", "cap-group")}`, dialog: dialog({
-      kind: "unconfirmed", title: "Switch group", message: "Remove the saved photos from this point?",
-      ok: "Confirm", okGo: "cap-points", cancel: "Cancel"
+  { id: "cap-group", group: "点位拍照", name: "换一组拍摄点", when: "只有 Change brand 这一个入口。确认后会清掉当前这组已拍的照片。", src: "CaptureActivity.confirmGroup",
+    render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({
+      front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done", interior: "skip"
+    })), dialog: dialog({
+      kind: "unconfirmed", title: "Change brand", message: "Remove the saved photos from this point?",
+      ok: "Confirm", okGo: "cap-points", cancel: "Cancel", cancelGo: "cap-ready"
     }) }) },
   { id: "cap-supp-scan", group: "点位拍照", name: "补拍：先核对包裹", when: "从消息进来。标题变成补拍，并写着要拍的订单。", src: "CaptureActivity.scan",
     render: () => screen({ title: "Requested photos", back: "msg-detail", body: `<p class="plain">Order ${ORDER}</p>${finder("Scan the Code 128 barcode on the outer transfer label.")}` }) },
