@@ -299,6 +299,7 @@ function pointCamera(items, active, opt = {}) {
         <button class="flash" data-flash aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
         <button class="shutter word" data-go="${opt.shutterGo || "cap-checking"}">${point.required ? "Required" : "Photo"}</button>
         <button class="gallery" data-go="${opt.galleryGo || opt.shutterGo || "cap-checking"}" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        <button class="point-skip" data-go="cap-skip">Skip</button>
       </div>`;
   return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll">${strip}</div>${submit}</div>${tools}</div>`;
 }
@@ -702,17 +703,17 @@ const CASES = [
     render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({
       front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done", interior: "skip"
     })) }) },
-  { id: "cap-camera", group: "点位拍照", name: "正在拍摄一个点位", when: "点任意鉴定点进入相机。可开闪光灯，也可从相册上传。必传点没齐时，最右侧提交保持关闭。", src: "CaptureActivity.captureControls",
+  { id: "cap-camera", group: "点位拍照", name: "正在拍摄一个点位", when: "点任意鉴定点进入相机。可开闪光灯，也可从相册上传。底部可以跳过当前点位。必传点没齐时，最右侧提交保持关闭。", src: "CaptureActivity.captureControls",
     render: () => screen({ title: "Serial", back: "cap-points", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial") }) },
   { id: "cap-checking", group: "点位拍照", name: "正在检查照片", when: "照片已拍下，鉴定服务还在检查清不清晰。", src: "CaptureActivity",
     render: () => screen({ title: "Serial", back: "cap-camera", flush: true, status: "Checking photo…", kind: "waiting", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true }) }) },
   { id: "cap-bad-photo", group: "点位拍照", name: "这张照片没通过", when: "检查失败，重拍。点位不能算完成。", src: "CaptureActivity",
     render: () => screen({ title: "Serial", back: "cap-points", flush: true, status: "Photo check failed: The subject is out of focus.", kind: "error", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true, shutterGo: "cap-camera" }) }) },
-  { id: "cap-skip", group: "点位拍照", name: "跳过点位并写原因", when: "选拍或允许跳过的点，必须写下原因才会放行。", src: "CaptureActivity.askSkip",
-    render: () => screen({ title: "Point photography", back: "cap-points", tight: true, body: pointBoard(bagPoints({ interior: "wait" })), dialog: dialog({
-      kind: "info", title: "Skip", message: "Interior",
+  { id: "cap-skip", group: "点位拍照", name: "跳过点位并写原因", when: "从相机底部进入跳过。必须写下原因才会放行。", src: "CaptureActivity.askSkip",
+    render: () => screen({ title: "Serial", back: "cap-camera", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial"), dialog: dialog({
+      kind: "info", title: "Skip", message: "Serial",
       block: area("", "Reason for skipping"),
-      ok: "Confirm", okGo: "cap-points", cancel: "Cancel", cancelGo: "cap-points"
+      ok: "Confirm", okGo: "cap-points", cancel: "Cancel", cancelGo: "cap-camera"
     }) }) },
   { id: "cap-skip-empty", group: "点位拍照", name: "跳过原因是空的", when: "不写原因不能跳过。", src: "CaptureActivity.askSkip",
     render: () => screen({ title: "Point photography", body: "", dialog: dialog({
