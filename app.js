@@ -59,6 +59,58 @@ const product = () => `
 const address = (title, lines) => `<div class="addr"><b>${title}</b>${lines.map((l) => `<div>${l}</div>`).join("")}</div>`;
 const buyer = () => address("Recipient address", ["Jane Cooper", "120 Market St", "Austin, TX 78701", "US · 512-555-0198"]);
 const seller = () => address("Original seller return address", ["Atelier North", "88 Warehouse Rd", "Los Angeles, CA 90021", "US"]);
+function photoRequest({ completed = false, terminated = false } = {}) {
+  const points = [
+    ["Seal", "Show stamp", "example", "submitted"],
+    ["Hardware", "Logo hardware is unclear", "alt", ""]
+  ];
+  const blocks = points.map(([name, reason, example, submitted]) => `
+    <section class="card">
+      <h3>${name}</h3>
+      <p class="plain">${reason}</p>
+      <div class="pair">
+        <div><span>Example</span><button class="shot ${example}" data-go="msg-evidence" aria-label="${name} · Example"></button></div>
+        ${completed || terminated ? `<div><span>Submitted</span><button class="shot ${submitted || "alt"}" data-go="msg-evidence" aria-label="${name} · Submitted"></button></div>` : ""}
+      </div>
+    </section>`).join("");
+  return `
+    <div class="req-head">
+      <div>
+        <span class="k">Order</span>
+        <div class="req-order">${ORDER}${completed ? "<em>Completed</em>" : ""}</div>
+        <div class="plain">Gucci Jackie 1961 small shoulder bag</div>
+      </div>
+      <span class="shot cover" role="img" aria-label="First appraisal photo"></span>
+    </div>
+    <div class="req-dates">
+      <div><span>Requested</span><b>Dec 4, 2026, 10:24 AM</b></div>
+      ${completed ? `<div><span>Completed</span><b>Dec 4, 2026, 11:05 AM</b></div>` : ""}
+    </div>
+    <p class="plain">Category: Handbags</p>
+    <p class="plain">Brand: Gucci</p>
+    ${blocks}
+    ${completed || terminated ? "" : btn("Retake photos", "cap-supp-scan", { primary: true })}
+  `;
+}
+function supplementWork() {
+  const point = (name, reason, done) => `
+    <section class="card">
+      <h3>${done ? "" : `<i class="req">*</i>`}${name}</h3>
+      <p class="plain">${reason}</p>
+      <div class="pair">
+        <div><span>Example</span><button class="shot" data-go="cap-camera" aria-label="${name} · Example"></button></div>
+        <div><span>Original</span><button class="shot alt" data-go="msg-evidence" aria-label="Original photo 1 of ${name}"></button></div>
+      </div>
+    </section>`;
+  return `
+    <h2 class="plain">${ORDER}</h2>
+    <p class="muted">Photograph every requested point. Each point keeps its reason, example and original photo.</p>
+    ${point("Hardware", "Logo hardware is unclear", true)}
+    ${point("Serial", "Show the full serial", false)}
+    ${btn("Submit photos", "", { primary: true, disabled: true })}
+    ${btn("Scan another package", "cap-supp-scan")}
+  `;
+}
 
 function dialog({ kind, title, message = "", block = "", ok = "OK", okGo = "", cancel, cancelGo = "", danger, maskGo = "" }) {
   return `<div class="mask" ${maskGo ? `data-mask-go="${maskGo}"` : ""}><div class="dialog" role="dialog">
@@ -805,11 +857,8 @@ const CASES = [
     }) }) },
   { id: "cap-supp-scan", group: "点位拍照", name: "补拍：先核对包裹", when: "从消息进来。标题变成补拍，并写着要拍的订单。", src: "CaptureActivity.scan",
     render: () => screen({ title: "Requested photos", back: "msg-detail", body: `<p class="plain">Order ${ORDER}</p>${finder("Scan the Code 128 barcode on the outer transfer label.")}` }) },
-  { id: "cap-supp", group: "点位拍照", name: "补拍要求的点一起提交", when: "只显示被要求重拍的点。必须全部拍完再一次提交。补拍不能改品牌。", src: "CaptureActivity.render",
-    render: () => screen({ title: "Requested photos", back: "cap-supp-scan", tight: true, body: pointBoard([
-      { id: "hardware", name: "Hardware", required: true, state: "done" },
-      { id: "serial", name: "Serial", required: true, state: "wait" }
-    ], { change: false, lead: "Photograph every requested point, then submit all photos together." }) }) },
+  { id: "cap-supp", group: "点位拍照", name: "补拍要求的点一起提交", when: "每个补拍点保留原因、示例图和原图。必须全部拍完再一次提交。补拍不能改品牌。", src: "CaptureActivity.render",
+    render: () => screen({ title: "Requested photos", back: "cap-supp-scan", tight: true, body: supplementWork() }) },
   { id: "cap-supp-confirm", group: "点位拍照", name: "确认提交补拍", when: "补拍提交会回到原来的鉴定请求，而不是新开一轮。", src: "CaptureActivity.confirmSubmission",
     render: () => screen({ title: "Requested photos", body: "", dialog: dialog({
       kind: "info", title: "Submit photos", message: "Submit all requested photos to the original appraisal?",
@@ -828,14 +877,18 @@ const CASES = [
       </div>
       <p class="muted">Pending photo requests: 2</p>
       <article class="msg">
+        <div class="msg-row"><span class="shot" role="img" aria-label="First appraisal photo"></span><div>
         <h3>Gucci Jackie 1961</h3>
         <p class="muted">Gucci<br>Order ${ORDER}<br>Requested Dec 4, 2026, 10:24 AM</p>
+        </div></div>
         <span class="dot" style="top:14px;right:14px"></span>
         ${btn("View request", "msg-detail", { primary: true })}
       </article>
       <article class="msg">
+        <div class="msg-row"><span class="shot alt" role="img" aria-label="First appraisal photo"></span><div>
         <h3>Prada Re-Nylon tote</h3>
         <p class="muted">Prada<br>Order TTS-10590<br>Requested Dec 3, 2026, 4:02 PM</p>
+        </div></div>
         ${btn("View request", "msg-detail", { primary: true })}
       </article>
       ${btn("Refresh", "msg-list")}
@@ -848,37 +901,19 @@ const CASES = [
     ` }) },
   { id: "msg-down", group: "消息", name: "消息列表不可用", when: "列表接口失败。上次核对过的未读角标仍保留。", src: "SupplementInboxActivity.failure",
     render: () => screen({ title: "Messages", back: "msg-badge", status: "The photo request list is unavailable.", kind: "error", body: btn("Retry this query", "msg-list") }) },
-  { id: "msg-detail", group: "消息", name: "补拍详情，可以去拍", when: "请求还没完成、订单也没终止。从这里进入补拍。", src: "SupplementInboxActivity.photoDetail",
-    render: () => screen({ title: "Photo request", back: "msg-list", body: `
-      <h2 class="plain">Gucci Jackie 1961</h2>
-      <p class="plain">Order ${ORDER}</p>
-      <p class="plain">Round 2</p>
-      <p class="muted">Requested Dec 4, 2026, 10:24 AM</p>
-      <div class="card"><h3>Retake</h3><p class="plain">Hardware<br>Serial</p></div>
-      <div class="card"><h3>Original photos</h3><div class="shots"><div class="shot"></div><div class="shot alt"></div></div>${btn("View evidence", "msg-evidence")}</div>
-      ${btn("Retake photos", "cap-supp-scan", { primary: true })}
-    ` }) },
-  { id: "msg-done", group: "消息", name: "补拍已完成", when: "完成后卡片压上完成水印，不能再进入拍摄。", src: "MessageCard.showCompletedStamp",
-    render: () => screen({ title: "Photo request", back: "msg-list", body: `
-      <article class="msg">
-        <h3>Gucci Jackie 1961</h3>
-        <p class="plain">Order ${ORDER}</p>
-        <p class="muted">Completed Dec 4, 2026, 11:05 AM</p>
-        <div class="stamp">COMPLETED</div>
-      </article>
-    ` }) },
-  { id: "msg-terminated", group: "消息", name: "补拍请求已终止", when: "订单终止后，详情只说明不能再拍。", src: "SupplementInboxActivity.photoDetail",
-    render: () => screen({ title: "Photo request", back: "msg-list", status: "Terminated by platform", kind: "error", body: `
-      <h2 class="plain">Gucci Jackie 1961</h2>
-      <p class="plain">Order ${ORDER}</p>
-    ` }) },
+  { id: "msg-detail", group: "消息", name: "补拍详情，可以去拍", when: "未完成请求展示订单、商品、请求时间、品类、品牌、封面，以及每个点的原因和示例图。", src: "SupplementInboxActivity.photoDetail",
+    render: () => screen({ title: "Photo request", back: "msg-list", body: photoRequest() }) },
+  { id: "msg-done", group: "消息", name: "补拍已完成", when: "完成后显示完成时间和已提交图，不再进入拍摄。列表卡片另有完成水印。", src: "SupplementInboxActivity.photoDetail",
+    render: () => screen({ title: "Photo request", back: "msg-list", body: photoRequest({ completed: true }) }) },
+  { id: "msg-terminated", group: "消息", name: "补拍请求已终止", when: "订单终止后仍保留详情和已提交图，但不能再拍。", src: "SupplementInboxActivity.photoDetail",
+    render: () => screen({ title: "Photo request", back: "msg-list", status: "Order terminated. No additional photos needed.", kind: "error", body: photoRequest({ terminated: true }) }) },
   { id: "msg-closed", group: "消息", name: "请求已经不在了", when: "打开详情时请求被关掉。回到列表，并在页面中间提示。", src: "SupplementInboxActivity.detail",
     render: () => screen({ title: "Messages", back: "msg-badge", result: { kind: "info", text: "This photo request is no longer available." }, body: `
       <div class="tabs"><button class="on">Photo requests</button><button data-go="msg-instructions">Platform instructions</button></div>
       <p class="plain">No photo requests</p>
     ` }) },
   { id: "msg-unread-fail", group: "消息", name: "已读状态没记下", when: "打开了详情，但未读标记保存失败。再打开一次会重试。", src: "SupplementInboxActivity.markRead",
-    render: () => screen({ title: "Photo request", back: "msg-list", status: "Read status could not be saved. Open the message again to retry.", kind: "error", body: `<h2 class="plain">Gucci Jackie 1961</h2>${btn("Retake photos", "cap-supp-scan", { primary: true })}` }) },
+    render: () => screen({ title: "Photo request", back: "msg-list", status: "Read status could not be saved. Open the message again to retry.", kind: "error", body: photoRequest() }) },
   { id: "msg-instructions", group: "消息", name: "平台指令列表", when: "消息的另一个页签。空的和有内容是两种情况，这里是有一条待处理指令。", src: "SupplementInboxActivity.listLayout",
     render: () => screen({ title: "Messages", back: "msg-badge", body: `
       <div class="tabs"><button data-go="msg-list">Photo requests</button><button class="on">Platform instructions</button></div>
@@ -896,16 +931,30 @@ const CASES = [
       <p class="plain">No platform instructions.</p>
       ${btn("Refresh", "msg-instructions")}
     ` }) },
-  { id: "msg-instruction", group: "消息", name: "平台指令详情", when: "打开一条发运或退回指令。这里不直接出库，只展示指令。", src: "SupplementInboxActivity.detail",
+  { id: "msg-instruction", group: "消息", name: "平台指令详情", when: "展示收件人、退回地址、鉴定结果、证书和凭证。这里不直接出库。", src: "PlatformInstructionList.show",
     render: () => screen({ title: "Instruction details", back: "msg-instructions", body: `
       <h2 class="plain">Ship to buyer</h2>
-      <p class="plain">Order ${ORDER}</p>
-      <p class="muted">Requested Dec 4, 2026, 9:40 AM</p>
-      ${notice("info", "Awaiting shipment")}
-      ${buyer()}
+      <span class="k">Order</span>
+      <h3 class="plain">${ORDER}</h3>
+      <p class="muted">Issued Dec 4, 2026, 9:40 AM</p>
+      ${address("Recipient", ["Jane Cooper   512-555-0198", "120 Market St", "Austin, TX 78701", "US"])}
+      ${address("Return address", ["Atelier North   213-555-0142", "88 Warehouse Rd", "Los Angeles, CA 90021", "US"])}
+      <section class="card">
+        <h3>Submission result</h3>
+        <p class="plain">Appraisal passed</p>
+        <p class="muted">Handbags</p>
+      </section>
+      <section class="card">
+        <h3>Certificates 1</h3>
+        <button class="doc" data-go="msg-evidence">Appraisal certificate · PDF</button>
+      </section>
+      <section class="card">
+        <h3>Evidence photos 2</h3>
+        <div class="shots"><button class="shot" data-go="msg-evidence" aria-label="Evidence photo"></button><button class="shot alt" data-go="msg-evidence" aria-label="Evidence photo"></button></div>
+      </section>
     ` }) },
-  { id: "msg-evidence", group: "消息", name: "查看照片凭证", when: "图片和 PDF 在应用内打开，其他格式交给系统。", src: "EvidenceActivity",
-    render: () => screen({ title: "Evidence 1", back: "msg-detail", flush: true, body: `<div class="viewfinder"><div class="shot" style="width:78%;height:46%"></div><div class="vf-hint">Evidence 1</div></div>` }) },
+  { id: "msg-evidence", group: "消息", name: "查看照片凭证", when: "图片注明点位、是示例还是已提交、以及第几张。PDF 在应用内打开。", src: "InboxDetailViews.gallery",
+    render: () => screen({ title: "Seal · Example", back: "msg-detail", flush: true, body: `<div class="shot big" role="img" aria-label="Seal · Example"></div><p class="evidence-meta">Seal · Example · 1 of 2</p>${btn("Close", "msg-detail")}` }) },
 
   { id: "hist-search", group: "作业记录", name: "按单号或运单查询", when: "可选首程运单、尾程运单、吊牌或转运标。首程还可以填承运商。", src: "HistoryActivity.search",
     render: () => screen({ title: "Order status", back: "msg-badge", body: `
@@ -921,18 +970,35 @@ const CASES = [
     render: () => screen({ title: "Order status", back: "hist-search", status: "Please wait…", kind: "waiting", dim: true, body: "" }) },
   { id: "hist-result", group: "作业记录", name: "当前状态和作业流水", when: "查到唯一订单。可展开单号、运单和每一次作业。", src: "HistoryActivity.result",
     render: () => screen({ title: "Order status", back: "hist-search", body: `
-      ${notice("info", "Current status · Awaiting photos")}
+      <div class="card">
+        <span class="k">Current status</span>
+        <h2 class="plain">Awaiting photos</h2>
+      </div>
       <p class="muted">Business order number</p>
       <h2 class="plain">${ORDER}</h2>
+      <div class="card"><h3>Awaiting photos</h3>${fact("Reason", "Awaiting point photography")}${fact("Additional details", "Initial photos are still required")}</div>
       ${btn("Hide order details", "hist-collapsed")}
+      <h3 class="plain">Product</h3>
+      ${fact("Product", "Gucci Jackie 1961 small shoulder bag")}
+      ${fact("Brand", "Gucci")}
+      ${fact("Description", "Small shoulder bag in brown leather")}
+      ${fact("Variant", "Medium / Brown")}
+      <div class="shots"><span class="shot" role="img" aria-label="Product photo"></span><span class="shot alt" role="img" aria-label="Product photo"></span></div>
       ${fact("Region", "US West")}
       ${fact("Platform task", "TASK-2291")}
-      <h3 class="plain">First-leg waybill</h3>
-      ${fact("First-leg tracking number", TRACK)}
-      ${fact("Carrier", "UPS")}
+      <h3 class="plain">Waybills</h3>
+      ${fact("First-leg waybill", "UPS · ${TRACK}")}
+      ${fact("Second-leg waybill", "FedEx · ${SECOND}")}
       <h3 class="plain">Work history</h3>
       <div class="card"><h3>Inspection passed</h3>${fact("Actual time", "Dec 4, 2026, 9:12 AM")}${fact("Employee", "A17")}${fact("Additional details", "Handbags")}</div>
-      <div class="card"><h3>Tag bound</h3>${fact("Actual time", "Dec 4, 2026, 9:14 AM")}${fact("Tag number", TAG)}</div>
+      <h3 class="plain">Tag binding</h3>
+      <div class="card"><h3>Tag bound</h3>${fact("Tag code", TAG)}${fact("Bound at", "Dec 4, 2026, 9:14 AM")}${fact("Bound by", "A17")}</div>
+      <h3 class="plain">Appraisal rounds</h3>
+      <div class="card">${fact("Round no", "1")}${fact("Round id", "ROUND-19")}${fact("Submission status", "Submitted")}${fact("Result", "Awaiting appraisal")}</div>
+      <h3 class="plain">Photo requests</h3>
+      <div class="card">${fact("Supplement id", "SUP-3")}${fact("Round id", "ROUND-19")}${fact("Requested at", "Dec 4, 2026, 10:24 AM")}${fact("Delivery status", "Pending")}</div>
+      <h3 class="plain">Platform activity</h3>
+      <div class="card">${fact("Kind", "Instruction")}${fact("Type", "Ship to buyer")}${fact("At", "Dec 4, 2026, 9:40 AM")}${fact("Delivery status", "Delivered")}</div>
     ` }) },
   { id: "hist-collapsed", group: "作业记录", name: "记录收起详情", when: "默认先看状态和订单号，详情可以展开。", src: "HistoryActivity.result",
     render: () => screen({ title: "Order status", back: "hist-search", body: `
