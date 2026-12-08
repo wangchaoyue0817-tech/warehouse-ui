@@ -76,12 +76,12 @@ const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
 function finder(caption) {
   return `<div class="scan"><p class="scan-caption">${caption}</p><div class="finder" aria-hidden="true"><div class="frame"><i class="beam"></i></div></div></div>`;
 }
-function viewfinder(hint, shutterGo) {
+function viewfinder(hint, shutterGo, galleryGo) {
   return `<div class="viewfinder"><div class="guide"></div><div class="vf-hint">${hint}</div></div>
     <div class="cam-actions">
       <button class="tool">Torch</button>
       <button class="shutter" ${shutterGo ? `data-go="${shutterGo}"` : ""} aria-label="Photograph"></button>
-      <button class="tool">Gallery</button>
+      <button class="tool" ${galleryGo ? `data-go="${galleryGo}"` : ""}>Gallery</button>
     </div>`;
 }
 function qr() {
@@ -171,6 +171,49 @@ function home(unread) {
       ${entries.map(([go, label, sub, mark]) => `<button class="home-card" data-go="${go}"><span class="home-copy"><span class="home-name">${label}</span><span class="home-sub">${sub}</span></span><span class="home-ico">${icon(mark)}</span></button>`).join("")}
     </div>
   ` });
+}
+const QUALITY_BAG = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#f4efe8"/><path d="M22 26h20l-1.6 20H23.6L22 26z" fill="#c4a27a"/><path d="M26 26c0-5 3.2-9 6-9s6 4 6 9" fill="none" stroke="#c4a27a" stroke-width="2.4"/><rect x="29" y="33" width="6" height="5" rx="1" fill="#ead8c0"/></svg>`;
+function qualityPhotos(count) {
+  return Array.from({ length: count }, () => `<div class="q-photo">${QUALITY_BAG}</div>`).join("");
+}
+function qualitySection(title, note, count, max, addGo) {
+  const add = count < max && addGo ? `<button class="q-photo add" data-go="${addGo}" aria-label="Add photo">+</button>` : "";
+  return `<section class="q-card"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p></section>`;
+}
+function qualityPage(appearance, detail) {
+  const ready = appearance >= 5 && appearance <= 10 && detail >= 7 && detail <= 10;
+  const appearanceGo = appearance >= 8 ? "q-camera@a8" : appearance > 0 ? `q-camera@a${appearance}` : "q-camera";
+  const detailGo = detail > 0 ? `q-camera@d${detail}` : "q-camera@d0";
+  return `
+    ${qualitySection("Appearance photos (at least 5, at most 10)", "The first photo is the cover. Add the other exterior photos.", appearance, 10, appearanceGo)}
+    ${qualitySection("Detail photos (at least 7, at most 10)", "Upload photos of the product details.", detail, 10, detailGo)}
+    ${btn("Submit quality check", ready ? "q-done" : "", { primary: true, disabled: !ready })}
+  `;
+}
+function qualityCamera(mode) {
+  const key = mode || "a0";
+  const detail = key.startsWith("d");
+  const count = Number(key.slice(1)) || 0;
+  const max = 10;
+  const remaining = max - count;
+  const prefix = detail ? "d" : "a";
+  const label = detail ? "Details" : "Appearance";
+  const range = detail ? "7–10" : "5–10";
+  const shutterGo = count < max ? `q-camera@${prefix}${count + 1}` : "";
+  const galleryGo = !detail && count === 0 ? "q-partial"
+    : detail && count === 0 ? "q-partial@details"
+    : remaining >= 4 ? (detail ? "q-partial@details" : "q-partial")
+    : "q-too-many";
+  const back = key === "a8" || key === "a9" || key === "a10" || key === "d7" ? "q-ready"
+    : key === "a6" ? "q-partial"
+    : detail && key !== "d0" ? "q-partial@details"
+    : "q-empty";
+  return screen({
+    title: detail ? "Photograph Details" : "Photograph Appearance",
+    back,
+    flush: true,
+    body: viewfinder(`${label} (${range}) · ${count}`, shutterGo, galleryGo) + `<div class="body">${btn("Back", back)}</div>`
+  });
 }
 function pointGrid(items) {
   return `<div class="points">${items.map((item) => {
@@ -538,57 +581,22 @@ const CASES = [
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
   { id: "q-loading", group: "质检", name: "正在读取质检要求", when: "已经定位订单，正在取外观和细节要拍多少张。", src: "QualityActivity.load",
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Please wait…", kind: "waiting", dim: true, body: `<h2 class="plain">${ORDER}</h2>` }) },
-  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "两组都有最少张数。没拍够时不能提交。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Appearance 0/1</div>
-      ${pointGrid([{ add: true, go: "q-camera" }])}
-      <div class="group-title"><i>*</i>Details 0/2</div>
-      ${pointGrid([{ add: true, go: "q-camera" }])}
-      ${btn("Submit quality check", "", { primary: true, disabled: true })}
-      ${btn("Use scanner", "q-scan")}
-    ` }) },
-  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "外观够了，细节还差一张，提交仍然不可用。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Appearance 1/1</div>
-      ${pointGrid([{ name: "Appearance", state: "1", ph: "", go: "q-camera" }])}
-      <div class="group-title"><i>*</i>Details 1/2</div>
-      ${pointGrid([{ name: "Details", state: "1", ph: "metal", go: "q-camera" }, { add: true, go: "q-camera" }])}
-      ${btn("Submit quality check", "", { primary: true, disabled: true })}
-      ${btn("Use scanner", "q-scan")}
-    ` }) },
+  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观至少 5 张、最多 10 张；细节至少 7 张、最多 10 张。只有加号，点进去后这一页既能拍照也能从相册上传。", src: "QualityActivity.render",
+    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(0, 0) }) },
+  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "相册一次加入多张，但没有超过 10 张。外观示例 6 张，细节示例 7 张。没到最少张数不能提交。", src: "QualityActivity.render",
+    render: (mode) => screen({ title: "Quality check", back: "q-scan", tight: true, body: mode === "details" ? qualityPage(0, 7) : qualityPage(6, 0) }) },
   { id: "q-uploading", group: "质检", name: "照片正在上传", when: "这一格还在上传，不能当成已拍。", src: "QualityActivity.addSpinner",
     render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Appearance</div>
-      ${pointGrid([{ spin: true }])}
-      <p class="muted">Uploading Appearance</p>
+      <section class="q-card"><h3>Appearance photos (at least 5, at most 10)</h3><div class="q-grid"><div class="q-photo"><div class="spin"></div></div></div><p class="q-note">Uploading Appearance</p></section>
     ` }) },
-  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观至少 1 张、细节至少 2 张，且没有超过上限。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Appearance 1/1</div>
-      ${pointGrid([{ name: "Appearance", state: "1", go: "q-camera" }])}
-      <div class="group-title"><i>*</i>Details 2/2</div>
-      ${pointGrid([{ name: "Details", state: "1", ph: "metal" }, { name: "Details", state: "2", ph: "cloth" }])}
-      ${btn("Submit quality check", "q-done", { primary: true })}
-      ${btn("Use scanner", "q-scan")}
-    ` }) },
-  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "打开这一组的相机。可闪光灯、快门或从相册选。", src: "QualityActivity.openGroup",
-    render: () => screen({ title: "Photograph Appearance", back: "q-empty", flush: true, body: viewfinder("Appearance (1–4) · 0", "q-ready") + `<div class="body">${btn("Back", "q-partial")}</div>` }) },
+  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观 8 张、细节 7 张，都在 10 张以内，可以提交。外观只剩 2 个名额，再多选会被拒绝。", src: "QualityActivity.render",
+    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(8, 7) }) },
+  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "拍摄页上同时有快门和相册。快门每拍一张，计数加一。相册一次多选；剩下的名额不够这次选择时，照片不会加入。", src: "QualityActivity.openGroup",
+    render: (mode) => qualityCamera(mode) },
   { id: "q-upload-fail", group: "质检", name: "上传失败提示", when: "单张上传失败时在页面中间显示失败结果。", src: "QualityActivity.failureToast",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, result: { kind: "error", text: "The photo could not be uploaded. Try again." }, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Appearance 0/1</div>
-      ${pointGrid([{ add: true, go: "q-camera" }])}
-    ` }) },
-  { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "相册多选超过这一组还能再加的张数。", src: "QualityActivity.consumeSelection",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "Select fewer photos for this group.", kind: "error", tight: true, body: `
-      <h2 class="plain">${ORDER}</h2>
-      <div class="group-title"><i>*</i>Details 2/2</div>
-      ${pointGrid([{ name: "Details", state: "1" }, { name: "Details", state: "2", ph: "metal" }])}
-    ` }) },
+    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, result: { kind: "error", text: "The photo could not be uploaded. Try again." }, body: qualityPage(0, 0) }) },
+  { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "这一组最多 10 张。剩下的名额少于这次相册选择时，整次选择都不会加入。", src: "QualityActivity.consumeSelection",
+    render: () => screen({ title: "Quality check", back: "q-ready", status: "Select fewer photos for this group.", kind: "error", tight: true, body: qualityPage(8, 7) }) },
   { id: "q-done", group: "质检", name: "质检已提交", when: "两组照片都保存成功。", src: "QualityActivity.completed",
     render: () => screen({ title: "Quality check", dialog: dialog({ kind: "success", title: "Quality check completed", message: "Quality check completed", ok: "OK", okGo: "q-scan" }), body: "" }) },
   { id: "q-unconfirmed", group: "质检", name: "质检结果未确认", when: "提交后没有明确回执。先刷新，不要当成已完成。", src: "QualityActivity.submitQuality",
@@ -924,14 +932,18 @@ const phoneEl = document.querySelector("#phone");
 const qEl = document.querySelector("#q");
 
 function show(id) {
-  const item = byId[id] || byId["msg-badge"];
+  const raw = id || "msg-badge";
+  const caseId = raw.split("@")[0];
+  const mode = raw.includes("@") ? raw.slice(raw.indexOf("@") + 1) : "";
+  const item = byId[caseId] || byId["msg-badge"];
   current = item.id;
-  if (location.hash !== `#${item.id}`) history.replaceState(null, "", `#${item.id}`);
+  const hash = mode && item.id === caseId ? `#${caseId}@${mode}` : `#${item.id}`;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
   document.querySelector("#case-group").textContent = item.group;
   document.querySelector("#case-name").textContent = item.name;
   document.querySelector("#case-when").textContent = item.when;
   document.querySelector("#case-src").textContent = item.src;
-  phoneEl.innerHTML = item.render();
+  phoneEl.innerHTML = item.render(mode);
   paintList();
   const active = listEl.querySelector(".case.on");
   if (active) active.scrollIntoView({ block: "nearest" });
