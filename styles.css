@@ -669,6 +669,10 @@ main { min-width: 0; min-height: 0; display: flex; flex-direction: column; overf
 .strip-go span { font-size: 11px; }
 .strip-go.on { background: #3e98ff; color: white; font-weight: 700; }
 .strip-go:disabled { cursor: not-allowed; }
+.shot-tools.noskip {
+  grid-template-areas: "flash shutter gallery";
+  min-height: 108px;
+}
 .shot-tools {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

@@ -190,29 +190,62 @@ function qualityPage(appearance, detail) {
     ${btn("Submit quality check", ready ? "q-done" : "", { primary: true, disabled: !ready })}
   `;
 }
-function qualityCamera(mode) {
-  const key = mode || "a0";
-  const detail = key.startsWith("d");
-  const count = Number(key.slice(1)) || 0;
-  const max = 10;
-  const remaining = max - count;
-  const prefix = detail ? "d" : "a";
-  const label = detail ? "Details" : "Appearance";
-  const range = detail ? "7–10" : "5–10";
-  const shutterGo = count < max ? `q-camera@${prefix}${count + 1}` : "";
-  const galleryGo = !detail && count === 0 ? "q-partial"
-    : detail && count === 0 ? "q-partial@details"
-    : remaining >= 4 ? (detail ? "q-partial@details" : "q-partial")
+function parseQuality(mode) {
+  const key = mode || "a0d0";
+  if (key === "details") return { a: 0, d: 7 };
+  const both = key.match(/^a(\d+)d(\d+)$/);
+  if (both) return { a: Number(both[1]), d: Number(both[2]) };
+  const appearance = key.match(/^a(\d+)$/);
+  if (appearance) return { a: Number(appearance[1]), d: 0 };
+  const detail = key.match(/^d(\d+)$/);
+  if (detail) return { a: 0, d: Number(detail[1]) };
+  return { a: 0, d: 0 };
+}
+function qualitySlots(appearanceDone, detailDone, spinning) {
+  const slots = [];
+  let marked = false;
+  const push = (id, name, required, done) => {
+    let state = done ? "done" : "wait";
+    if (spinning && !done && !marked) { state = "spin"; marked = true; }
+    slots.push({ id, name, required, state, icon: "photo", go: "" });
+  };
+  for (let i = 1; i <= 10; i++) push(`a${i}`, `Appearance ${i}`, i <= 5, i <= appearanceDone);
+  for (let i = 1; i <= 10; i++) push(`d${i}`, `Detail ${i}`, i <= 7, i <= detailDone);
+  return slots;
+}
+function qualityCamera(mode, extra = {}) {
+  const { a, d } = parseQuality(mode);
+  const items = qualitySlots(a, d, extra.spinning);
+  const active = items.find((item) => item.state !== "done") || items[items.length - 1];
+  const onDetail = active.id.startsWith("d");
+  const left = onDetail ? 10 - d : 10 - a;
+  const batch = 4;
+  const shutterGo = !onDetail && a < 10 ? `q-camera@a${a + 1}d${d}`
+    : onDetail && d < 10 ? `q-camera@a${a}d${d + 1}` : "";
+  const galleryGo = left >= batch
+    ? (onDetail ? `q-camera@a${a}d${d + batch}` : `q-camera@a${a + batch}d${d}`)
     : "q-too-many";
-  const back = key === "a8" || key === "a9" || key === "a10" || key === "d7" ? "q-ready"
-    : key === "a6" ? "q-partial"
-    : detail && key !== "d0" ? "q-partial@details"
-    : "q-empty";
+  const requiredDone = Math.min(a, 5) + Math.min(d, 7);
+  const ready = a >= 5 && a <= 10 && d >= 7 && d <= 10;
   return screen({
-    title: detail ? "Photograph Details" : "Photograph Appearance",
-    back,
+    title: onDetail ? "Details" : "Appearance",
+    back: "q-empty",
     flush: true,
-    body: viewfinder(`${label} (${range}) · ${count}`, shutterGo, galleryGo) + `<div class="body">${btn("Back", back)}</div>`
+    status: extra.status,
+    kind: extra.kind,
+    result: extra.result,
+    body: pointCamera(items, active.id, {
+      example: false,
+      skip: false,
+      caption: onDetail
+        ? "Photograph a detail. Keep it clear and complete."
+        : "Photograph the appearance. Keep it clear and complete.",
+      shutterGo,
+      galleryGo,
+      ready,
+      progress: `${requiredDone}/12`,
+      submitGo: "q-done"
+    })
   });
 }
 function pointSet() {
@@ -231,6 +264,7 @@ function guideArt(id) {
     front: `<circle cx="32" cy="30" r="16" ${pen}/><text x="32" y="33" text-anchor="middle" font-size="8" fill="#8c8c8c">LOGO</text>`,
     hardware: `<path d="M20 40V24h24v16" ${pen}/><path d="M24 24v-6h16v6" ${pen}/>`,
     serial: `<path d="M18 22h28M18 32h28M18 42h20" ${pen}/>`,
+    photo: `<rect x="16" y="20" width="32" height="24" rx="3" ${pen}/><circle cx="32" cy="32" r="6" ${pen}/>`,
     logo: `<circle cx="32" cy="32" r="14" ${pen}/><path d="M26 32h12" ${pen}/>`,
     interior: `<path d="M18 24h28v20H18z" ${pen}/><path d="M18 30h28" ${pen}/>`,
     stitch: `<path d="M20 40c6-14 18-14 24 0" ${pen}/><path d="M24 28h16" ${pen}/>`,
@@ -272,34 +306,43 @@ function pointBoard(items, opt = {}) {
 }
 function pointCamera(items, active, opt = {}) {
   const point = items.find((item) => item.id === active) || items[0];
-  const ready = pointReady(items);
+  const ready = opt.ready != null ? opt.ready : pointReady(items);
   const done = items.filter((item) => item.state === "done" || item.state === "skip").length;
+  const progress = opt.progress || `${done}/${items.length}`;
+  const art = (item) => guideArt(item.icon || item.id);
   const strip = items.map((item) => {
     const current = item.id === active;
-    const face = item.state === "done" || (current && opt.shot)
+    const face = item.state === "spin" ? `<div class="spin"></div>`
+      : item.state === "done" || (current && opt.shot)
       ? `<span class="ph"></span>${item.state === "done" || opt.shot ? `<i class="ok-check" aria-hidden="true"></i>` : ""}`
-      : guideArt(item.id);
-    const dest = current ? "" : item.state === "done" ? "cap-detail" : "cap-camera";
+      : art(item);
+    const dest = Object.prototype.hasOwnProperty.call(item, "go")
+      ? item.go
+      : current ? "" : item.state === "done" ? "cap-detail" : "cap-camera";
     return `<button class="strip-cell ${current ? "current" : item.state}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
   }).join("");
+  const submitGo = opt.submitGo || "cap-confirm";
   const submit = ready
-    ? `<button class="strip-go on" data-go="cap-confirm"><b>${done}/${items.length}</b><span>Submit</span></button>`
-    : `<button class="strip-go" disabled><b>${done}/${items.length}</b><span>Submit</span></button>`;
+    ? `<button class="strip-go on" data-go="${submitGo}"><b>${progress}</b><span>Submit</span></button>`
+    : `<button class="strip-go" disabled><b>${progress}</b><span>Submit</span></button>`;
+  const caption = opt.caption || `Photograph the ${point.name.toLowerCase()}. Keep it clear and complete.`;
+  const example = opt.example === false ? "" : `<span class="shot-example">${art(point)}</span>`;
   const stage = opt.shot
     ? `<div class="shot-stage filled"><span class="ph"></span></div>`
     : `<div class="shot-stage">
         <p class="focus-tip">Can’t focus? Tap the subject.</p>
-        <span class="shot-example">${guideArt(point.id)}</span>
-        <span class="shot-guide">${guideArt(point.id)}</span>
-        <p class="shot-caption">Photograph the ${point.name.toLowerCase()}. Keep it clear and complete.</p>
+        ${example}
+        <span class="shot-guide">${art(point)}</span>
+        <p class="shot-caption">${caption}</p>
       </div>`;
+  const skip = opt.skip === false ? "" : `<button class="point-skip" data-go="cap-skip">Skip</button>`;
   const tools = opt.shot
     ? `<div class="shot-review"><button data-go="cap-camera">Retake</button><button class="next" data-go="${ready ? "cap-ready" : "cap-points"}">Next</button></div>`
-    : `<div class="shot-tools">
+    : `<div class="shot-tools${opt.skip === false ? " noskip" : ""}">
         <button class="flash" data-flash aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
         <button class="shutter word" data-go="${opt.shutterGo || "cap-checking"}">${point.required ? "Required" : "Photo"}</button>
         <button class="gallery" data-go="${opt.galleryGo || opt.shutterGo || "cap-checking"}" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
-        <button class="point-skip" data-go="cap-skip">Skip</button>
+        ${skip}
       </div>`;
   return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll">${strip}</div>${submit}</div>${tools}</div>`;
 }
@@ -661,22 +704,20 @@ const CASES = [
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
   { id: "q-loading", group: "质检", name: "正在读取质检要求", when: "已经定位订单，正在取外观和细节要拍多少张。", src: "QualityActivity.load",
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Please wait…", kind: "waiting", dim: true, body: `<h2 class="plain">${ORDER}</h2>` }) },
-  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观至少 5 张、最多 10 张；细节至少 7 张、最多 10 张。只有加号，点进去后这一页既能拍照也能从相册上传。", src: "QualityActivity.render",
+  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观至少 5 张、最多 10 张；细节至少 7 张、最多 10 张。点加号进入和鉴定同一套的传图页。", src: "QualityActivity.render",
     render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(0, 0) }) },
-  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "相册一次加入多张，但没有超过 10 张。外观示例 6 张，细节示例 7 张。没到最少张数不能提交。", src: "QualityActivity.render",
-    render: (mode) => screen({ title: "Quality check", back: "q-scan", tight: true, body: mode === "details" ? qualityPage(0, 7) : qualityPage(6, 0) }) },
-  { id: "q-uploading", group: "质检", name: "照片正在上传", when: "这一格还在上传，不能当成已拍。", src: "QualityActivity.addSpinner",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: `
-      <section class="q-card"><h3>Appearance photos (at least 5, at most 10)</h3><div class="q-grid"><div class="q-photo"><div class="spin"></div></div></div><p class="q-note">Uploading Appearance</p></section>
-    ` }) },
-  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观 8 张、细节 7 张，都在 10 张以内，可以提交。外观只剩 2 个名额，再多选会被拒绝。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(8, 7) }) },
-  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "拍摄页上同时有快门和相册。快门每拍一张，计数加一。相册一次多选；剩下的名额不够这次选择时，照片不会加入。", src: "QualityActivity.openGroup",
+  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "槽位上已成功的照片带绿勾。外观 6 张或细节 7 张都还没同时达到必传数量，提交保持关闭。", src: "QualityActivity.render",
+    render: (mode) => qualityCamera(mode === "details" ? "a0d7" : "a6d0") },
+  { id: "q-uploading", group: "质检", name: "照片正在上传", when: "当前槽位还在上传，不能当成已成功。", src: "QualityActivity.addSpinner",
+    render: () => qualityCamera("a0d0", { spinning: true }) },
+  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观至少 5 张、细节至少 7 张，且都没超过 10 张。必传 12 张齐了，右侧提交点亮。", src: "QualityActivity.render",
+    render: () => qualityCamera("a8d7") },
+  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "和鉴定传图同一套相机。没有右上角参考图。底部列出外观 10 格和细节 10 格，已上传的打勾。必传没齐时提交是灰的。相册一次最多补满剩余名额。", src: "QualityActivity.openGroup",
     render: (mode) => qualityCamera(mode) },
   { id: "q-upload-fail", group: "质检", name: "上传失败提示", when: "单张上传失败时在页面中间显示失败结果。", src: "QualityActivity.failureToast",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, result: { kind: "error", text: "The photo could not be uploaded. Try again." }, body: qualityPage(0, 0) }) },
+    render: () => qualityCamera("a0d0", { result: { kind: "error", text: "The photo could not be uploaded. Try again." } }) },
   { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "这一组最多 10 张。剩下的名额少于这次相册选择时，整次选择都不会加入。", src: "QualityActivity.consumeSelection",
-    render: () => screen({ title: "Quality check", back: "q-ready", status: "Select fewer photos for this group.", kind: "error", tight: true, body: qualityPage(8, 7) }) },
+    render: () => qualityCamera("a8d0", { status: "Select fewer photos for this group.", kind: "error" }) },
   { id: "q-done", group: "质检", name: "质检已提交", when: "两组照片都保存成功。", src: "QualityActivity.completed",
     render: () => screen({ title: "Quality check", dialog: dialog({ kind: "success", title: "Quality check completed", message: "Quality check completed", ok: "OK", okGo: "q-scan" }), body: "" }) },
   { id: "q-unconfirmed", group: "质检", name: "质检结果未确认", when: "提交后没有明确回执。先刷新，不要当成已完成。", src: "QualityActivity.submitQuality",
