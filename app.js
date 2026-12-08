@@ -176,60 +176,65 @@ const QUALITY_BAG = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64
 function qualityPhotos(count) {
   return Array.from({ length: count }, () => `<div class="q-photo">${QUALITY_BAG}</div>`).join("");
 }
-function qualitySection(title, note, count, max, addGo) {
+function qualitySection(title, note, count, max, min, addGo, submitLabel, submitGo) {
   const add = count < max && addGo ? `<button class="q-photo add" data-go="${addGo}" aria-label="Add photo">+</button>` : "";
-  return `<section class="q-card"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p></section>`;
+  const ready = count >= min && count <= max;
+  return `<section class="q-card"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p>${btn(submitLabel, ready ? submitGo : "", { primary: true, disabled: !ready })}</section>`;
 }
 function qualityPage(appearance, detail) {
-  const ready = appearance >= 5 && appearance <= 10 && detail >= 7 && detail <= 10;
-  const appearanceGo = appearance >= 8 ? "q-camera@a8" : appearance > 0 ? `q-camera@a${appearance}` : "q-camera";
-  const detailGo = detail > 0 ? `q-camera@d${detail}` : "q-camera@d0";
   return `
-    ${qualitySection("Appearance photos (at least 5, at most 10)", "The first photo is the cover. Add the other exterior photos.", appearance, 10, appearanceGo)}
-    ${qualitySection("Detail photos (at least 7, at most 10)", "Upload photos of the product details.", detail, 10, detailGo)}
-    ${btn("Submit quality check", ready ? "q-done" : "", { primary: true, disabled: !ready })}
+    ${qualitySection("Appearance photos (at least 5, at most 10)", "The first photo is the cover. Add the other exterior photos.", appearance, 10, 5, `q-camera@A${appearance}d${detail}`, "Submit appearance photos", "q-done@appearance")}
+    ${qualitySection("Detail photos (at least 7, at most 10)", "Upload photos of the product details.", detail, 10, 7, `q-camera@D${detail}a${appearance}`, "Submit detail photos", "q-done@details")}
   `;
 }
 function parseQuality(mode) {
   const key = mode || "a0d0";
-  if (key === "details") return { a: 0, d: 7 };
+  if (key === "details") return { focus: "d", a: 0, d: 7 };
+  const focused = key.match(/^([AD])(\d+)[da](\d+)$/);
+  if (focused) {
+    const focus = focused[1] === "D" ? "d" : "a";
+    const first = Number(focused[2]);
+    const second = Number(focused[3]);
+    return focus === "a" ? { focus, a: first, d: second } : { focus, a: second, d: first };
+  }
   const both = key.match(/^a(\d+)d(\d+)$/);
-  if (both) return { a: Number(both[1]), d: Number(both[2]) };
+  if (both) return { focus: "a", a: Number(both[1]), d: Number(both[2]) };
   const appearance = key.match(/^a(\d+)$/);
-  if (appearance) return { a: Number(appearance[1]), d: 0 };
+  if (appearance) return { focus: "a", a: Number(appearance[1]), d: 0 };
   const detail = key.match(/^d(\d+)$/);
-  if (detail) return { a: 0, d: Number(detail[1]) };
-  return { a: 0, d: 0 };
+  if (detail) return { focus: "d", a: 0, d: Number(detail[1]) };
+  return { focus: "a", a: 0, d: 0 };
 }
-function qualitySlots(appearanceDone, detailDone, spinning) {
+function qualitySlots(done, min, prefix, spinning) {
   const slots = [];
   let marked = false;
-  const push = (id, name, required, done) => {
-    let state = done ? "done" : "wait";
-    if (spinning && !done && !marked) { state = "spin"; marked = true; }
-    slots.push({ id, name, required, state, icon: "photo", go: "" });
-  };
-  for (let i = 1; i <= 10; i++) push(`a${i}`, `Appearance ${i}`, i <= 5, i <= appearanceDone);
-  for (let i = 1; i <= 10; i++) push(`d${i}`, `Detail ${i}`, i <= 7, i <= detailDone);
+  for (let i = 1; i <= 10; i++) {
+    let state = i <= done ? "done" : "wait";
+    if (spinning && state === "wait" && !marked) { state = "spin"; marked = true; }
+    slots.push({ id: `${prefix}${i}`, name: `${prefix === "a" ? "Appearance" : "Detail"} ${i}`, required: i <= min, state, icon: "photo", go: "" });
+  }
   return slots;
 }
 function qualityCamera(mode, extra = {}) {
-  const { a, d } = parseQuality(mode);
-  const items = qualitySlots(a, d, extra.spinning);
+  const { focus, a, d } = parseQuality(mode);
+  const detail = focus === "d";
+  const done = detail ? d : a;
+  const min = detail ? 7 : 5;
+  const items = qualitySlots(done, min, detail ? "d" : "a", extra.spinning);
   const active = items.find((item) => item.state !== "done") || items[items.length - 1];
-  const onDetail = active.id.startsWith("d");
-  const left = onDetail ? 10 - d : 10 - a;
+  const left = 10 - done;
   const batch = 4;
-  const shutterGo = !onDetail && a < 10 ? `q-camera@a${a + 1}d${d}`
-    : onDetail && d < 10 ? `q-camera@a${a}d${d + 1}` : "";
+  const next = Math.min(10, done + 1);
+  const added = Math.min(10, done + batch);
+  const shutterGo = done < 10 ? `q-camera@${detail ? `D${next}a${a}` : `A${next}d${d}`}` : "";
   const galleryGo = left >= batch
-    ? (onDetail ? `q-camera@a${a}d${d + batch}` : `q-camera@a${a + batch}d${d}`)
-    : "q-too-many";
-  const requiredDone = Math.min(a, 5) + Math.min(d, 7);
-  const ready = a >= 5 && a <= 10 && d >= 7 && d <= 10;
+    ? `q-camera@${detail ? `D${added}a${a}` : `A${added}d${d}`}`
+    : `q-too-many@${detail ? `D${done}a${a}` : `A${done}d${d}`}`;
+  const requiredDone = Math.min(done, min);
+  const ready = done >= min && done <= 10;
   return screen({
-    title: onDetail ? "Details" : "Appearance",
-    back: "q-empty",
+    title: detail ? "Details" : "Appearance",
+    back: `q-empty@a${a}d${d}`,
     flush: true,
     status: extra.status,
     kind: extra.kind,
@@ -237,14 +242,14 @@ function qualityCamera(mode, extra = {}) {
     body: pointCamera(items, active.id, {
       example: false,
       skip: false,
-      caption: onDetail
+      caption: detail
         ? "Photograph a detail. Keep it clear and complete."
         : "Photograph the appearance. Keep it clear and complete.",
       shutterGo,
       galleryGo,
       ready,
-      progress: `${requiredDone}/12`,
-      submitGo: "q-done"
+      progress: `${requiredDone}/${min}`,
+      submitGo: detail ? "q-done@details" : "q-done@appearance"
     })
   });
 }
@@ -705,22 +710,26 @@ const CASES = [
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
   { id: "q-loading", group: "质检", name: "正在读取质检要求", when: "已经定位订单，正在取外观和细节要拍多少张。", src: "QualityActivity.load",
     render: () => screen({ title: "Quality check", back: "q-scan", status: "Please wait…", kind: "waiting", dim: true, body: `<h2 class="plain">${ORDER}</h2>` }) },
-  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观至少 5 张、最多 10 张；细节至少 7 张、最多 10 张。点加号进入和鉴定同一套的传图页。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(0, 0) }) },
-  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "槽位上已成功的照片带绿勾。外观 6 张或细节 7 张都还没同时达到必传数量，提交保持关闭。", src: "QualityActivity.render",
-    render: (mode) => qualityCamera(mode === "details" ? "a0d7" : "a6d0") },
-  { id: "q-uploading", group: "质检", name: "照片正在上传", when: "当前槽位还在上传，不能当成已成功。", src: "QualityActivity.addSpinner",
-    render: () => qualityCamera("a0d0", { spinning: true }) },
-  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观至少 5 张、细节至少 7 张，且都没超过 10 张。必传 12 张齐了，右侧提交点亮。", src: "QualityActivity.render",
-    render: () => qualityCamera("a8d7") },
-  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "和鉴定传图同一套相机。没有右上角参考图。底部列出外观 10 格和细节 10 格，已上传的打勾。必传没齐时提交是灰的。相册一次最多补满剩余名额。", src: "QualityActivity.openGroup",
+  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观和细节分开传、分开提交。外观满 5 张才能提交外观，细节满 7 张才能提交细节，互不影响。", src: "QualityActivity.render",
+    render: (mode) => { const { a, d } = parseQuality(mode); return screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(a, d) }); } },
+  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "只完成其中一组。外观 6 张时外观提交点亮，细节仍关闭；反过来细节满 7 张时只点亮细节提交。", src: "QualityActivity.render",
+    render: (mode) => { const counts = mode === "details" ? { a: 0, d: 7 } : { a: 6, d: 0 }; return screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(counts.a, counts.d) }); } },
+  { id: "q-uploading", group: "质检", name: "照片正在上传", when: "当前这一组的槽位还在上传，不能当成已成功。", src: "QualityActivity.addSpinner",
+    render: () => qualityCamera("A0d0", { spinning: true }) },
+  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "两组各自达到必传张数。两个提交都点亮，仍要分别提交。", src: "QualityActivity.render",
+    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(8, 7) }) },
+  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "一次只拍一组。外观相机只有 10 个外观槽，满 5 张点亮本组提交。细节相机只有 10 个细节槽，满 7 张点亮本组提交。", src: "QualityActivity.openGroup",
     render: (mode) => qualityCamera(mode) },
   { id: "q-upload-fail", group: "质检", name: "上传失败提示", when: "单张上传失败时在页面中间显示失败结果。", src: "QualityActivity.failureToast",
-    render: () => qualityCamera("a0d0", { result: { kind: "error", text: "The photo could not be uploaded. Try again." } }) },
+    render: () => qualityCamera("A0d0", { result: { kind: "error", text: "The photo could not be uploaded. Try again." } }) },
   { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "这一组最多 10 张。剩下的名额少于这次相册选择时，整次选择都不会加入。", src: "QualityActivity.consumeSelection",
-    render: () => qualityCamera("a8d0", { status: "Select fewer photos for this group.", kind: "error" }) },
-  { id: "q-done", group: "质检", name: "质检已提交", when: "两组照片都保存成功。", src: "QualityActivity.completed",
-    render: () => screen({ title: "Quality check", dialog: dialog({ kind: "success", title: "Quality check completed", message: "Quality check completed", ok: "OK", okGo: "q-scan" }), body: "" }) },
+    render: (mode) => qualityCamera(mode || "A8d0", { status: "Select fewer photos for this group.", kind: "error" }) },
+  { id: "q-done", group: "质检", name: "质检已提交", when: "外观和细节各自提交。确认后回到质检页，另一组不受影响。", src: "QualityActivity.completed",
+    render: (mode) => {
+      const details = mode === "details";
+      const title = details ? "Detail photos submitted" : "Appearance photos submitted";
+      return screen({ title: "Quality check", dialog: dialog({ kind: "success", title, message: title, ok: "OK", okGo: "q-empty" }), body: "" });
+    } },
   { id: "q-unconfirmed", group: "质检", name: "质检结果未确认", when: "提交后没有明确回执。先刷新，不要当成已完成。", src: "QualityActivity.submitQuality",
     render: () => screen({ title: "Quality check", back: "q-scan", status: "The quality check was not confirmed. Check the order before submitting again.", kind: "unconfirmed", body: btn("Refresh order", "q-loading") }) },
   { id: "q-save-fail", group: "质检", name: "质检保存失败", when: "服务明确拒绝保存这批照片。", src: "QualityActivity.submitQuality",
