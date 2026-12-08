@@ -104,7 +104,7 @@ function outcome(which) {
   </div>`;
 }
 function photoTile(filled) {
-  if (!filled) return `<button class="tile add" data-go="recv-photo">+</button>`;
+  if (!filled) return `<button class="tile add" data-go="recv-photo@camera" aria-label="Add inspection photo">+</button>`;
   return `<div class="tile"><span class="ph"></span><button class="x" data-go="recv-pass" aria-label="Remove photo">×</button></div>`;
 }
 function inspectForm(mode) {
@@ -379,8 +379,10 @@ const CASES = [
     render: () => recv(inspectForm("need-reason")) },
   { id: "recv-need-photo", group: "收货查验", name: "还没拍查验照片", when: "提交时照片不是恰好一张。", src: "ReceivingActivity.submitInspection",
     render: () => recv(inspectForm("need-photo")) },
-  { id: "recv-photo", group: "收货查验", name: "已附上查验照片", when: "本地已保存一张图片，可以提交。", src: "ReceivingActivity.photoTile",
-    render: () => recv(inspectForm("photo")) },
+  { id: "recv-photo", group: "收货查验", name: "已附上查验照片", when: "点加号直接打开相机。相机页可以拍照，也可以从相册选一张，完成后回到这张已附照片的表单。", src: "ReceivingActivity.photoTile",
+    render: (mode) => mode === "camera"
+      ? screen({ title: "Inspection photo", back: "recv-pass", flush: true, body: viewfinder("Parcel appearance", "recv-photo", "recv-photo") + `<div class="body">${btn("Back", "recv-pass")}</div>` })
+      : recv(inspectForm("photo")) },
   { id: "recv-legacy", group: "收货查验", name: "草稿里有不能提交的文件", when: "旧草稿夹带了非图片，或照片曾被服务拒绝。", src: "ReceivingActivity.photoTile",
     render: () => recv(inspectForm("legacy") + notice("error", "Upload rejected. Remove the file and add a replacement.")) },
   { id: "recv-submitting", group: "收货查验", name: "正在提交查验", when: "照片和结果正在上传，页面锁定。", src: "ReceivingActivity.submitInspection",
