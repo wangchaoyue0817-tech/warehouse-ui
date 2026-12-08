@@ -286,7 +286,7 @@ function pointBoard(items, opt = {}) {
       : point.state === "spin" ? `<div class="spin"></div>`
       : point.state === "skip" ? `<b>Skipped</b>`
       : guideArt(point.id);
-    return `<button class="guide ${point.state}" data-go="${go}">
+    return `<button class="guide" data-go="${go}">
       <span class="box">${face}</span>
       <span class="cap">${point.required ? `<i class="req">*</i>` : ""}${point.name}</span>
     </button>`;
@@ -319,7 +319,8 @@ function pointCamera(items, active, opt = {}) {
     const dest = Object.prototype.hasOwnProperty.call(item, "go")
       ? item.go
       : current ? "" : item.state === "done" ? "cap-detail" : "cap-camera";
-    return `<button class="strip-cell ${current ? "current" : item.state}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
+    const cellState = current ? "current" : item.state === "spin" ? "" : item.state;
+    return `<button class="strip-cell ${cellState}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
   }).join("");
   const submitGo = opt.submitGo || "cap-confirm";
   const submit = ready
@@ -344,7 +345,7 @@ function pointCamera(items, active, opt = {}) {
         <button class="gallery" data-go="${opt.galleryGo || opt.shutterGo || "cap-checking"}" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
         ${skip}
       </div>`;
-  return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll">${strip}</div>${submit}</div>${tools}</div>`;
+  return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll"><span class="strip-pad"></span>${strip}<span class="strip-pad"></span></div>${submit}</div>${tools}</div>`;
 }
 
 const CASES = [
@@ -1027,11 +1028,27 @@ function show(id) {
   document.querySelector("#case-when").textContent = item.when;
   document.querySelector("#case-src").textContent = item.src;
   phoneEl.innerHTML = item.render(mode);
+  centerCurrentSlot();
   paintList();
   const active = listEl.querySelector(".case.on");
   if (active) active.scrollIntoView({ block: "nearest" });
 }
 
+function centerCurrentSlot() {
+  const strip = phoneEl.querySelector(".strip-scroll");
+  const cell = strip && strip.querySelector(".strip-cell.current");
+  const pads = strip && strip.querySelectorAll(".strip-pad");
+  if (!strip || !cell || !pads || pads.length < 2) return;
+  const place = () => {
+    const pad = Math.max(0, (strip.clientWidth - cell.offsetWidth) / 2);
+    pads[0].style.width = pad + "px";
+    pads[1].style.width = pad + "px";
+    const delta = cell.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+    const left = strip.scrollLeft + delta - pad;
+    strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  };
+  requestAnimationFrame(place);
+}
 function paintList() {
   const q = qEl.value.trim().toLowerCase();
   const visible = CASES.filter((item) => {
