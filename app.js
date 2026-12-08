@@ -60,8 +60,8 @@ const address = (title, lines) => `<div class="addr"><b>${title}</b>${lines.map(
 const buyer = () => address("Recipient address", ["Jane Cooper", "120 Market St", "Austin, TX 78701", "US · 512-555-0198"]);
 const seller = () => address("Original seller return address", ["Atelier North", "88 Warehouse Rd", "Los Angeles, CA 90021", "US"]);
 
-function dialog({ kind, title, message = "", block = "", ok = "OK", okGo = "", cancel, cancelGo = "", danger }) {
-  return `<div class="mask"><div class="dialog" role="dialog">
+function dialog({ kind, title, message = "", block = "", ok = "OK", okGo = "", cancel, cancelGo = "", danger, maskGo = "" }) {
+  return `<div class="mask" ${maskGo ? `data-mask-go="${maskGo}"` : ""}><div class="dialog" role="dialog">
     ${title ? `<div class="dialog-title ${kind || ""}"><i></i><span>${title}</span></div>` : ""}
     ${message ? `<div class="dialog-msg">${message}</div>` : ""}
     ${block ? `<div class="dialog-block">${block}</div>` : ""}
@@ -317,9 +317,13 @@ function pointCamera(items, active, opt = {}) {
   const art = (item) => guideArt(item.icon || item.id);
   const strip = items.map((item) => {
     const current = item.id === active;
+    const rejected = current && opt.rejected;
+    const showPhoto = item.state === "done" || (current && opt.shot);
+    const mark = rejected
+      ? `<i class="bad-check" aria-hidden="true"></i>`
+      : showPhoto ? `<i class="ok-check" aria-hidden="true"></i>` : "";
     const face = item.state === "spin" ? `<div class="spin"></div>`
-      : item.state === "done" || (current && opt.shot)
-      ? `<span class="ph"></span>${item.state === "done" || opt.shot ? `<i class="ok-check" aria-hidden="true"></i>` : ""}`
+      : showPhoto ? `<span class="ph"></span>${mark}`
       : art(item);
     const dest = Object.prototype.hasOwnProperty.call(item, "go")
       ? item.go
@@ -758,8 +762,11 @@ const CASES = [
     render: () => screen({ title: "Serial", back: "cap-points", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial") }) },
   { id: "cap-checking", group: "点位拍照", name: "正在检查照片", when: "照片已拍下，鉴定服务还在检查清不清晰。", src: "CaptureActivity",
     render: () => screen({ title: "Serial", back: "cap-camera", flush: true, status: "Checking photo…", kind: "waiting", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true }) }) },
-  { id: "cap-bad-photo", group: "点位拍照", name: "这张照片没通过", when: "检查失败，重拍。点位不能算完成。", src: "CaptureActivity",
-    render: () => screen({ title: "Serial", back: "cap-points", flush: true, status: "Photo check failed: The subject is out of focus.", kind: "error", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true, shutterGo: "cap-camera" }) }) },
+  { id: "cap-bad-photo", group: "点位拍照", name: "这张照片没通过", when: "检查失败。当前这张缩略图是红叉。相机中间用黑色蒙层说明原因。点蒙层或 Got it 回到相机，重新上传这一张。", src: "CaptureActivity",
+    render: () => screen({ title: "Serial", back: "cap-points", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true, rejected: true }), dialog: dialog({
+      kind: "error", title: "Photo check failed", message: "The subject is out of focus.",
+      ok: "Got it", okGo: "cap-camera", maskGo: "cap-camera"
+    }) }) },
   { id: "cap-skip", group: "点位拍照", name: "跳过点位并写原因", when: "从相机底部进入跳过。必须写下原因才会放行。", src: "CaptureActivity.askSkip",
     render: () => screen({ title: "Serial", back: "cap-camera", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial"), dialog: dialog({
       kind: "info", title: "Skip", message: "Serial",
@@ -1086,6 +1093,11 @@ function paintList() {
 }
 
 document.body.addEventListener("click", (event) => {
+  const maskHit = event.target.closest(".mask");
+  if (maskHit && event.target === maskHit && maskHit.dataset.maskGo) {
+    show(maskHit.dataset.maskGo);
+    return;
+  }
   const dismiss = event.target.closest("[data-dismiss]");
   if (dismiss) {
     const mask = dismiss.closest(".mask");
