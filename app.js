@@ -1036,27 +1036,31 @@ function show(id) {
   document.querySelector("#case-name").textContent = item.name;
   document.querySelector("#case-when").textContent = item.when;
   document.querySelector("#case-src").textContent = item.src;
+  const previousStrip = phoneEl.querySelector(".strip-scroll");
+  const previousLeft = previousStrip ? previousStrip.scrollLeft : null;
   phoneEl.innerHTML = item.render(mode);
-  centerCurrentSlot();
+  centerCurrentSlot(previousLeft);
   paintList();
   const active = listEl.querySelector(".case.on");
   if (active) active.scrollIntoView({ block: "nearest" });
 }
 
-function centerCurrentSlot() {
+function centerCurrentSlot(previousLeft) {
   const strip = phoneEl.querySelector(".strip-scroll");
   const cell = strip && strip.querySelector(".strip-cell.current");
   const pads = strip && strip.querySelectorAll(".strip-pad");
   if (!strip || !cell || !pads || pads.length < 2) return;
-  const place = () => {
-    const pad = Math.max(0, (strip.clientWidth - cell.offsetWidth) / 2);
-    pads[0].style.width = pad + "px";
-    pads[1].style.width = pad + "px";
-    const delta = cell.getBoundingClientRect().left - strip.getBoundingClientRect().left;
-    const left = strip.scrollLeft + delta - pad;
-    strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
-  };
-  requestAnimationFrame(place);
+  const pad = Math.max(0, (strip.clientWidth - cell.offsetWidth) / 2);
+  pads[0].style.width = pad + "px";
+  pads[1].style.width = pad + "px";
+  const delta = cell.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+  const target = Math.max(0, strip.scrollLeft + delta - pad);
+  if (previousLeft == null) {
+    strip.scrollLeft = target;
+    return;
+  }
+  strip.scrollLeft = previousLeft;
+  if (Math.abs(previousLeft - target) > 1) strip.scrollTo({ left: target, behavior: "smooth" });
 }
 function paintList() {
   const q = qEl.value.trim().toLowerCase();
