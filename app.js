@@ -306,7 +306,7 @@ function pointBoard(items, opt = {}) {
     <div class="guides">${cells}</div>
     <div class="point-foot">
       ${opt.change === false ? "" : `<button class="brand-change" data-go="cap-group">Change brand</button>`}
-      ${btn("Submit photos", ready ? (opt.submitGo || "cap-confirm") : "", { primary: true, disabled: !ready })}
+      ${btn("Submit photos", ready ? (opt.submitGo || "cap-ack") : "", { primary: true, disabled: !ready })}
     </div>
   </div>`;
 }
@@ -332,7 +332,7 @@ function pointCamera(items, active, opt = {}) {
     const cellState = current ? "current" : item.state === "spin" ? "" : item.state;
     return `<button class="strip-cell ${cellState}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
   }).join("");
-  const submitGo = opt.submitGo || "cap-confirm";
+  const submitGo = opt.submitGo || "cap-ack";
   const submit = ready
     ? `<button class="strip-go on" data-go="${submitGo}"><b>${progress}</b><span>Submit</span></button>`
     : `<button class="strip-go" disabled><b>${progress}</b><span>Submit</span></button>`;
@@ -790,11 +790,8 @@ const CASES = [
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "No capture points are configured for this product. Contact warehouse support.", kind: "error", body: btn("Scan another package", "cap-scan") }) },
   { id: "cap-unavailable", group: "点位拍照", name: "点位列表取不到", when: "拍摄要求接口失败，可重试。", src: "CaptureActivity.loadPoints",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "The service could not return the required capture points.", kind: "error", body: `${btn("Retry this query", "cap-points")}${btn("Scan another package", "cap-scan")}` }) },
-  { id: "cap-confirm", group: "点位拍照", name: "确认提交这一轮", when: "提交前再问一次，避免把未看完的一轮送去鉴定。", src: "CaptureActivity.confirmSubmission",
-    render: () => screen({ title: "Point photography", body: `<p class="muted">6 / 9 required points are ready</p>`, dialog: dialog({
-      kind: "info", title: "Submit photos", message: "Submit this round for appraisal?",
-      ok: "Confirm", okGo: "cap-ack", cancel: "Cancel", cancelGo: "cap-ready"
-    }) }) },
+  { id: "cap-confirm", group: "点位拍照", name: "提交直接送出", when: "必传点齐了就提交，不再弹出确认。直接显示照片已收到。", src: "CaptureActivity.confirmSubmission",
+    render: () => screen({ title: "Point photography", back: "cap-scan", result: { kind: "success", text: "Photos submitted" }, body: btn("Scan another package", "cap-scan", { primary: true }) }) },
   { id: "cap-ack", group: "点位拍照", name: "照片已提交", when: "服务确认收到。补拍会回到消息，首轮拍照回到扫描。", src: "CaptureActivity.readSubmission",
     render: () => screen({ title: "Point photography", back: "cap-scan", result: { kind: "success", text: "Photos submitted" }, body: btn("Scan another package", "cap-scan", { primary: true }) }) },
   { id: "cap-unconfirmed", group: "点位拍照", name: "提交没有确认", when: "送出后对不上回执。先重试核对，不要再拍一套。", src: "CaptureActivity.readSubmission",
