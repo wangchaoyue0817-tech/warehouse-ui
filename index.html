@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>仓库作业界面</title>
+  <link rel="stylesheet" href="styles.css?v=ui21">
+</head>
+<body>
+  <aside id="dock">
+    <header class="dock-head">
+      <p class="eyebrow">界面预览</p>
+      <h1>触发各种情况</h1>
+      <p class="dock-lead">每个按钮对应源码里的一种界面状态。点一下，右侧手机就会切过去。</p>
+      <input id="q" type="search" placeholder="搜索情况，例如 打印失败、未确认" autocomplete="off">
+      <p class="count" id="count"></p>
+    </header>
+    <nav id="list"></nav>
+  </aside>
+  <main>
+    <div class="stage-head">
+      <div>
+        <p class="eyebrow" id="case-group"></p>
+        <h2 id="case-name"></h2>
+        <p id="case-when"></p>
+      </div>
+      <p id="case-src"></p>
+    </div>
+    <div class="stage">
+      <div class="phone" id="phone"></div>
+    </div>
+  </main>
+  <script src="app.js?v=ui15"></script>
+</body>
+</html>
