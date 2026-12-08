@@ -215,15 +215,92 @@ function qualityCamera(mode) {
     body: viewfinder(`${label} (${range}) · ${count}`, shutterGo, galleryGo) + `<div class="body">${btn("Back", back)}</div>`
   });
 }
-function pointGrid(items) {
-  return `<div class="points">${items.map((item) => {
-    if (item.add) return `<button class="point add" data-go="${item.go || ""}">+</button>`;
-    if (item.skip) return `<button class="point skip" data-go="${item.go || ""}">${item.name}<br>Skipped</button>`;
-    if (item.spin) return `<div class="point"><div class="spin"></div></div>`;
-    return `<button class="point ${item.cls || ""}" data-go="${item.go || ""}">
-      <span class="ph ${item.ph || ""}"></span><span class="pn">${item.name}</span><span class="ps">${item.state}</span>
+function pointSet() {
+  return [
+    ["front", "Front", true], ["hardware", "Hardware", true], ["serial", "Serial", true],
+    ["logo", "Logo", true], ["interior", "Interior", false], ["stitch", "Stitching", true],
+    ["stamp", "Stamp", true], ["base", "Base", false], ["bag", "Dust bag", false]
+  ].map(([id, name, required]) => ({ id, name, required }));
+}
+function bagPoints(over = {}) {
+  return pointSet().map((point) => ({ ...point, state: over[point.id] || "wait" }));
+}
+function guideArt(id) {
+  const pen = `fill="none" stroke="#bfbfbf" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
+  const shapes = {
+    front: `<circle cx="32" cy="30" r="16" ${pen}/><text x="32" y="33" text-anchor="middle" font-size="8" fill="#8c8c8c">LOGO</text>`,
+    hardware: `<path d="M20 40V24h24v16" ${pen}/><path d="M24 24v-6h16v6" ${pen}/>`,
+    serial: `<path d="M18 22h28M18 32h28M18 42h20" ${pen}/>`,
+    logo: `<circle cx="32" cy="32" r="14" ${pen}/><path d="M26 32h12" ${pen}/>`,
+    interior: `<path d="M18 24h28v20H18z" ${pen}/><path d="M18 30h28" ${pen}/>`,
+    stitch: `<path d="M20 40c6-14 18-14 24 0" ${pen}/><path d="M24 28h16" ${pen}/>`,
+    stamp: `<rect x="20" y="20" width="24" height="24" rx="4" ${pen}/>`,
+    base: `<ellipse cx="32" cy="34" rx="16" ry="10" ${pen}/>`,
+    bag: `<path d="M22 28h20l-2 18H24z" ${pen}/><path d="M26 28c0-6 12-6 12 0" ${pen}/>`
+  };
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${shapes[id] || shapes.front}</svg>`;
+}
+function pointReady(items) {
+  return items.every((point) => !point.required || point.state === "done" || point.state === "skip");
+}
+function pointBoard(items, opt = {}) {
+  const ready = pointReady(items);
+  const cells = items.map((point) => {
+    const go = point.go || (point.state === "done" ? "cap-detail" : point.state === "skip" ? "cap-skip" : "cap-camera");
+    const face = point.state === "done"
+      ? `<span class="ph"></span><i class="ok-check" aria-hidden="true"></i>`
+      : point.state === "spin" ? `<div class="spin"></div>`
+      : point.state === "skip" ? `<b>Skipped</b>`
+      : guideArt(point.id);
+    return `<button class="guide ${point.state}" data-go="${go}">
+      <span class="box">${face}</span>
+      <span class="cap">${point.required ? `<i class="req">*</i>` : ""}${point.name}</span>
     </button>`;
-  }).join("")}</div>`;
+  }).join("");
+  return `<div class="point-page">
+    <div class="brand-card">
+      <span class="brand-thumb ph"></span>
+      <span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span>
+    </div>
+    <p class="point-lead">${opt.lead || "Photograph each point in order. Keep the subject clear and complete."}</p>
+    <div class="guides">${cells}</div>
+    <div class="point-foot">
+      ${opt.change === false ? "" : `<button class="brand-change" data-go="cap-group">Change brand</button>`}
+      ${btn("Submit photos", ready ? (opt.submitGo || "cap-confirm") : "", { primary: true, disabled: !ready })}
+    </div>
+  </div>`;
+}
+function pointCamera(items, active, opt = {}) {
+  const point = items.find((item) => item.id === active) || items[0];
+  const ready = pointReady(items);
+  const done = items.filter((item) => item.state === "done" || item.state === "skip").length;
+  const strip = items.map((item) => {
+    const current = item.id === active;
+    const face = item.state === "done" || (current && opt.shot)
+      ? `<span class="ph"></span>${item.state === "done" || opt.shot ? `<i class="ok-check" aria-hidden="true"></i>` : ""}`
+      : guideArt(item.id);
+    const dest = current ? "" : item.state === "done" ? "cap-detail" : "cap-camera";
+    return `<button class="strip-cell ${current ? "current" : item.state}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
+  }).join("");
+  const submit = ready
+    ? `<button class="strip-go on" data-go="cap-confirm"><b>${done}/${items.length}</b><span>Submit</span></button>`
+    : `<button class="strip-go" disabled><b>${done}/${items.length}</b><span>Submit</span></button>`;
+  const stage = opt.shot
+    ? `<div class="shot-stage filled"><span class="ph"></span></div>`
+    : `<div class="shot-stage">
+        <p class="focus-tip">Can’t focus? Tap the subject.</p>
+        <span class="shot-example">${guideArt(point.id)}</span>
+        <span class="shot-guide">${guideArt(point.id)}</span>
+        <p class="shot-caption">Photograph the ${point.name.toLowerCase()}. Keep it clear and complete.</p>
+      </div>`;
+  const tools = opt.shot
+    ? `<div class="shot-review"><button data-go="cap-camera">Retake</button><button class="next" data-go="${ready ? "cap-ready" : "cap-points"}">Next</button></div>`
+    : `<div class="shot-tools">
+        <button class="flash" data-flash aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        <button class="shutter word" data-go="${opt.shutterGo || "cap-checking"}">${point.required ? "Required" : "Photo"}</button>
+        <button class="gallery" data-go="${opt.galleryGo || opt.shutterGo || "cap-checking"}" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+      </div>`;
+  return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll">${strip}</div>${submit}</div>${tools}</div>`;
 }
 
 const CASES = [
@@ -617,51 +694,20 @@ const CASES = [
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "Complete the quality check before point photography.", kind: "info", body: btn("Scan another package", "cap-scan") }) },
   { id: "cap-terminated", group: "点位拍照", name: "拍照时订单已终止", when: "这轮还没开始，订单就结束了。", src: "CaptureActivity.locate",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another package", "cap-scan") }) },
-  { id: "cap-points", group: "点位拍照", name: "本轮点位进度", when: "每个必拍点都要通过检查，或填写跳过原因。", src: "CaptureActivity.render",
-    render: () => screen({ title: "Point photography", back: "cap-scan", body: `
-      <p class="plain">Order ${ORDER}</p>
-      <p class="muted">1 / 4</p>
-      ${pointGrid([
-        { name: "Front", state: "Point check passed", go: "cap-detail" },
-        { name: "Hardware", state: "Awaiting photo", go: "cap-camera", ph: "metal", cls: "wait" },
-        { name: "Serial", state: "Checking photo…", spin: true },
-        { name: "Interior", state: "Optional", skip: true, go: "cap-skip" }
-      ])}
-      ${btn("Submit photos", "", { primary: true, disabled: true })}
-      ${btn("Scan another package", "cap-scan")}
-    ` }) },
-  { id: "cap-ready", group: "点位拍照", name: "点位齐了，可以提交", when: "必拍点都通过了检查。提交前还要再确认一次。", src: "CaptureActivity.confirmSubmission",
-    render: () => screen({ title: "Point photography", back: "cap-scan", body: `
-      <p class="plain">Order ${ORDER}</p>
-      <p class="muted">4 / 4</p>
-      ${pointGrid([
-        { name: "Front", state: "Point check passed", go: "cap-detail" },
-        { name: "Hardware", state: "Point check passed", ph: "metal" },
-        { name: "Serial", state: "Point check passed", ph: "cloth" },
-        { name: "Interior", state: "Skipped", skip: true }
-      ])}
-      ${btn("Submit photos", "cap-confirm", { primary: true })}
-      ${btn("Scan another package", "cap-scan")}
-    ` }) },
-  { id: "cap-camera", group: "点位拍照", name: "正在拍摄一个点位", when: "取景、示例提示、拍摄。拍完进入检查。", src: "CaptureActivity.captureControls",
-    render: () => screen({ title: "Photograph Hardware", back: "cap-points", flush: true, body: `
-      ${viewfinder("Photograph Hardware", "cap-checking")}
-      <div style="padding:12px 20px">${btn("Skip", "cap-skip")}</div>
-    ` }) },
+  { id: "cap-points", group: "点位拍照", name: "本轮点位进度", when: "进入传图先落在当前品牌，并列出全部鉴定点。底部可以改品牌。必传点没齐时，提交是灰的。", src: "CaptureActivity.render",
+    render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({ front: "done", serial: "spin" })) }) },
+  { id: "cap-ready", group: "点位拍照", name: "点位齐了，可以提交", when: "必传点都已上传。底部提交点亮。选拍点可以还空着。", src: "CaptureActivity.confirmSubmission",
+    render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({
+      front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done", interior: "skip"
+    })) }) },
+  { id: "cap-camera", group: "点位拍照", name: "正在拍摄一个点位", when: "点任意鉴定点进入相机。可开闪光灯，也可从相册上传。必传点没齐时，最右侧提交保持关闭。", src: "CaptureActivity.captureControls",
+    render: () => screen({ title: "Serial", back: "cap-points", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial") }) },
   { id: "cap-checking", group: "点位拍照", name: "正在检查照片", when: "照片已拍下，鉴定服务还在检查清不清晰。", src: "CaptureActivity",
-    render: () => screen({ title: "Point photography", back: "cap-camera", status: "Checking photo…", kind: "waiting", body: `
-      <p class="plain">Hardware</p>
-      <div class="tiles"><div class="tile"><span class="ph metal"></span></div></div>
-    ` }) },
+    render: () => screen({ title: "Serial", back: "cap-camera", flush: true, status: "Checking photo…", kind: "waiting", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true }) }) },
   { id: "cap-bad-photo", group: "点位拍照", name: "这张照片没通过", when: "检查失败，重拍。点位不能算完成。", src: "CaptureActivity",
-    render: () => screen({ title: "Point photography", back: "cap-points", status: "Photo check failed: The subject is out of focus.", kind: "error", body: `
-      <p class="plain">Hardware</p>
-      <div class="tiles"><div class="tile"><span class="ph metal"></span></div></div>
-      ${btn("Retry this query", "cap-checking")}
-      ${btn("Retake", "cap-camera", { primary: true })}
-    ` }) },
+    render: () => screen({ title: "Serial", back: "cap-points", flush: true, status: "Photo check failed: The subject is out of focus.", kind: "error", body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial", { shot: true, shutterGo: "cap-camera" }) }) },
   { id: "cap-skip", group: "点位拍照", name: "跳过点位并写原因", when: "选拍或允许跳过的点，必须写下原因才会放行。", src: "CaptureActivity.askSkip",
-    render: () => screen({ title: "点位拍照", back: "cap-points", body: pointGrid([{ name: "Interior", state: "Awaiting photo", cls: "wait" }]), dialog: dialog({
+    render: () => screen({ title: "Point photography", back: "cap-points", tight: true, body: pointBoard(bagPoints({ interior: "wait" })), dialog: dialog({
       kind: "info", title: "Skip", message: "Interior",
       block: area("", "Reason for skipping"),
       ok: "Confirm", okGo: "cap-points", cancel: "Cancel", cancelGo: "cap-points"
@@ -672,14 +718,10 @@ const CASES = [
       block: area("", "Reason for skipping") + err("Enter a reason to skip this point."),
       ok: "Confirm", cancel: "Cancel", cancelGo: "cap-camera"
     }) }) },
-  { id: "cap-detail", group: "点位拍照", name: "查看点位和原图", when: "已拍点位可以看大图、重拍，或恢复成未拍。", src: "CaptureActivity.openPointDetails",
-    render: () => screen({ title: "Point photography", back: "cap-points", body: `
-      <p class="plain"><b>Front</b> · Required</p>
-      <div class="card"><h3>Actual photo</h3><div class="shot"></div></div>
-      <div class="card"><h3>Example</h3><div class="shot alt"></div></div>
-      ${row(btn("Retake", "cap-camera"), btn("Resume capture", "cap-points"))}
-      ${btn("Back to this round", "cap-points", { primary: true })}
-    ` }) },
+  { id: "cap-detail", group: "点位拍照", name: "必传点已齐，提交点亮", when: "必传点都已上传。相机条最右侧的提交点亮，可以送去鉴定，也可以重拍或看下一张。", src: "CaptureActivity.openPointDetails",
+    render: () => screen({ title: "Front", back: "cap-points", flush: true, body: pointCamera(bagPoints({
+      front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done"
+    }), "front", { shot: true }) }) },
   { id: "cap-closed", group: "点位拍照", name: "这一轮已关闭", when: "轮次结束后不能再改照片。需重新扫转运标。", src: "CaptureActivity.loadPoints",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "This round is closed. Scan the transfer label to refresh the order.", kind: "info", body: btn("Refresh order", "cap-scan") }) },
   { id: "cap-wrong", group: "点位拍照", name: "扫到了别的订单", when: "补拍时转运标必须属于消息里那张订单。", src: "CaptureActivity.locate",
@@ -691,7 +733,7 @@ const CASES = [
   { id: "cap-unavailable", group: "点位拍照", name: "点位列表取不到", when: "拍摄要求接口失败，可重试。", src: "CaptureActivity.loadPoints",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "The service could not return the required capture points.", kind: "error", body: `${btn("Retry this query", "cap-points")}${btn("Scan another package", "cap-scan")}` }) },
   { id: "cap-confirm", group: "点位拍照", name: "确认提交这一轮", when: "提交前再问一次，避免把未看完的一轮送去鉴定。", src: "CaptureActivity.confirmSubmission",
-    render: () => screen({ title: "Point photography", body: `<p class="muted">4 / 4</p>`, dialog: dialog({
+    render: () => screen({ title: "Point photography", body: `<p class="muted">6 / 9 required points are ready</p>`, dialog: dialog({
       kind: "info", title: "Submit photos", message: "Submit this round for appraisal?",
       ok: "Confirm", okGo: "cap-ack", cancel: "Cancel", cancelGo: "cap-ready"
     }) }) },
@@ -706,14 +748,11 @@ const CASES = [
     }) }) },
   { id: "cap-supp-scan", group: "点位拍照", name: "补拍：先核对包裹", when: "从消息进来。标题变成补拍，并写着要拍的订单。", src: "CaptureActivity.scan",
     render: () => screen({ title: "Requested photos", back: "msg-detail", body: `<p class="plain">Order ${ORDER}</p>${finder("Scan the Code 128 barcode on the outer transfer label.")}` }) },
-  { id: "cap-supp", group: "点位拍照", name: "补拍要求的点一起提交", when: "只显示被要求重拍的点。必须全部拍完再一次提交。", src: "CaptureActivity.render",
-    render: () => screen({ title: "Requested photos", back: "cap-supp-scan", body: `
-      <p class="plain">Photograph every requested point, then submit all photos together.</p>
-      <p class="muted">Order ${ORDER} · Round 2 · 1/2</p>
-      ${pointGrid([{ name: "Hardware", state: "Point check passed", ph: "metal" }, { name: "Serial", state: "Awaiting photo", cls: "wait", go: "cap-camera" }])}
-      ${btn("Submit photos", "", { primary: true, disabled: true })}
-      ${btn("Scan another package", "cap-supp-scan")}
-    ` }) },
+  { id: "cap-supp", group: "点位拍照", name: "补拍要求的点一起提交", when: "只显示被要求重拍的点。必须全部拍完再一次提交。补拍不能改品牌。", src: "CaptureActivity.render",
+    render: () => screen({ title: "Requested photos", back: "cap-supp-scan", tight: true, body: pointBoard([
+      { id: "hardware", name: "Hardware", required: true, state: "done" },
+      { id: "serial", name: "Serial", required: true, state: "wait" }
+    ], { change: false, lead: "Photograph every requested point, then submit all photos together." }) }) },
   { id: "cap-supp-confirm", group: "点位拍照", name: "确认提交补拍", when: "补拍提交会回到原来的鉴定请求，而不是新开一轮。", src: "CaptureActivity.confirmSubmission",
     render: () => screen({ title: "Requested photos", body: "", dialog: dialog({
       kind: "info", title: "Submit photos", message: "Submit all requested photos to the original appraisal?",
@@ -980,8 +1019,12 @@ document.body.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("[data-exit]")) return;
+  const flash = event.target.closest("[data-flash]");
+  if (flash) { flash.classList.toggle("on"); return; }
   const go = event.target.closest("[data-go]");
-  if (go && byId[go.dataset.go]) show(go.dataset.go);
+  if (!go || !go.dataset.go) return;
+  const caseId = go.dataset.go.split("@")[0];
+  if (byId[caseId]) show(go.dataset.go);
 });
 
 qEl.addEventListener("input", paintList);
