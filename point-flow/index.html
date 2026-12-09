@@ -375,7 +375,7 @@
     }
     function album() {
       const samples = TONES.slice(0, 3).map((color, index) => `<button data-sample="${index}" style="background:${color}" aria-label="Album photo ${index + 1}"></button>`).join("");
-      return `<div class="sheet"><h2>Album</h2><div class="album">${samples}</div><label class="file">Choose from this device<input id="file" type="file" accept="image/*" hidden></label><button class="btn" id="album-cancel">Cancel</button></div>`;
+      return `<div class="sheet"><h2>Select one photo</h2><p class="lead">Only one image is used, for ${point(state.active).name}.</p><div class="album">${samples}</div><label class="file">Choose one from this device<input id="file" type="file" accept="image/*" hidden></label><button class="btn" id="album-cancel">Cancel</button></div>`;
     }
     function skipDialog() {
       return `<div class="mask"><div class="dialog"><h2>Skip ${point(state.active).name}</h2><p>A reason is required.</p><textarea id="reason" placeholder="Reason for skipping"></textarea>${state.skipError ? `<p class="err">Enter a reason.</p>` : ""}<div class="dialog-actions"><button id="skip-no">Cancel</button><button id="skip-yes">Confirm</button></div></div></div>`;
