@@ -228,33 +228,36 @@
       else if (state.screen === "list") list();
       else if (state.screen === "done") return done();
       else camera();
-      if (state.rescan) stationOverlay();
-      else mountStation();
+      if (state.rescan) return stationScan("switch");
+      mountStation();
     }
     function stationLabel() { return state.station ? `工位号${state.station.no}` : ""; }
     function stationScan(purpose) {
       const ending = purpose === "checkout";
+      const switching = purpose === "switch";
       app.innerHTML = `
-        <header class="bar"><h1>${ending ? "End station" : "Bind station"}</h1></header>
+        <header class="bar">${switching ? `<button class="back" id="scan-cancel" aria-label="Back">‹</button>` : ""}<h1>${ending ? "End station" : switching ? "Switch station" : "Bind station"}</h1></header>
         <div class="hair"></div>
         <div class="body">
           <div class="scan">
-            <p>${ending ? "Scan the station code again. A successful scan ends this job." : "Scan the fixed station code to bind this workstation."}</p>
+            <p>${ending ? "Scan the station code again. A successful scan ends this job." : "Scan the fixed station code."}</p>
             <button class="finder" id="scan-fixed" aria-label="Scan fixed station code"><i></i></button>
-            <p class="lead">Fixed codes</p>
-            <div class="codes">
-              ${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b></button>`).join("")}
-            </div>
+            <p class="lead">Point the camera at the station code, then tap to scan.</p>
           </div>
-        </div>
-        ${ending && state.station ? `<p class="lead">Current station: ${stationLabel()}</p>` : ""}`;
-      document.querySelector("#scan-fixed").onclick = () => acceptStation("WS-1001", purpose);
-      document.querySelectorAll("[data-code]").forEach((node) => node.onclick = () => acceptStation(node.dataset.code, purpose));
+        </div>`;
+      document.querySelector("#scan-fixed").onclick = () => acceptStation(purpose);
+      const cancel = document.querySelector("#scan-cancel");
+      if (cancel) cancel.onclick = () => { state.rescan = false; render(); };
     }
-    function acceptStation(code, purpose) {
-      const found = STATIONS.find((item) => item.code === code);
-      if (!found) return;
-      state.station = found;
+    function scannedStation(purpose) {
+      if (purpose === "switch" && state.station) {
+        const index = STATIONS.findIndex((item) => item.code === state.station.code);
+        return STATIONS[(index + 1) % STATIONS.length];
+      }
+      return state.station || STATIONS[0];
+    }
+    function acceptStation(purpose) {
+      state.station = scannedStation(purpose);
       state.rescan = false;
       if (purpose === "bind") state.screen = "scan";
       if (purpose === "checkout") state.screen = "done";
@@ -266,12 +269,6 @@
       if (title) title.style.paddingRight = "124px";
       app.insertAdjacentHTML("beforeend", `<div class="station-float"><b>${stationLabel()}</b><button id="switch-station" type="button">切换</button></div>`);
       document.querySelector("#switch-station").onclick = () => { state.rescan = true; render(); };
-    }
-    function stationOverlay() {
-      mountStation();
-      app.insertAdjacentHTML("beforeend", `<div class="mask"><div class="dialog"><h2>Switch station</h2><p>Scan a fixed station code. The badge updates in place.</p><div class="codes">${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b></button>`).join("")}</div><div class="dialog-actions"><button id="rescan-cancel" type="button">Cancel</button></div></div></div>`);
-      document.querySelectorAll(".mask [data-code]").forEach((node) => node.onclick = () => acceptStation(node.dataset.code, "switch"));
-      document.querySelector("#rescan-cancel").onclick = () => { state.rescan = false; render(); };
     }
     function scan() {
       app.innerHTML = `
