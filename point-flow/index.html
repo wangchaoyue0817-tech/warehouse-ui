@@ -43,6 +43,8 @@
     .guide .cap { display: block; margin-top: 6px; font-size: 11px; color: rgba(0,0,0,.65); line-height: 1.3; }
     .req { color: #ff4d4f; font-family: SimSun, serif; font-style: normal; margin-right: 2px; }
     .ph { position: absolute; inset: 0; background-size: cover; background-position: center; }
+    .spin { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); border-top-color: white; animation: spin .8s linear infinite; }
+    .guide .spin { border-color: rgba(62,152,255,.25); border-top-color: #3e98ff; }
     .ok-check, .bad-check { position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px white; }
     .ok-check { background: #52c41a; }
     .ok-check::after { content: ""; position: absolute; left: 4px; top: 2px; width: 4px; height: 7px; border: solid white; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
@@ -154,14 +156,28 @@
     function finishedCount() {
       return POINTS.filter((item) => statusOf(item.id) === "pass" || statusOf(item.id) === "skip").length;
     }
-    function nextOpen(fromId) {
+    function unshot(id) {
+      const status = statusOf(id);
+      return status !== "pass" && status !== "fail" && status !== "skip" && status !== "checking";
+    }
+    function nextUnshot(fromId) {
       const start = POINTS.findIndex((item) => item.id === fromId);
       for (let step = 1; step <= POINTS.length; step++) {
         const item = POINTS[(start + step) % POINTS.length];
-        const status = statusOf(item.id);
-        if (status !== "pass" && status !== "skip") return item.id;
+        if (unshot(item.id)) return item.id;
       }
-      return fromId;
+      return null;
+    }
+    function nextFail(fromId) {
+      const start = POINTS.findIndex((item) => item.id === fromId);
+      for (let step = 1; step <= POINTS.length; step++) {
+        const item = POINTS[(start + step) % POINTS.length];
+        if (statusOf(item.id) === "fail") return item.id;
+      }
+      return null;
+    }
+    function allShot() {
+      return POINTS.every((item) => statusOf(item.id));
     }
     function paintPhoto(id) {
       const canvas = document.createElement("canvas");
@@ -207,8 +223,13 @@
       const ready = requiredDone();
       const cells = POINTS.map((item) => {
         const status = statusOf(item.id);
-        const face = status === "pass"
-          ? `<span class="ph" style="background-image:url(${state.shot[item.id].src})"></span><i class="ok-check"></i>`
+        const photo = state.shot[item.id] && state.shot[item.id].src;
+        const face = status === "checking"
+          ? `<span class="ph" style="background-image:url(${photo})"></span><i class="spin"></i>`
+          : status === "pass"
+          ? `<span class="ph" style="background-image:url(${photo})"></span><i class="ok-check"></i>`
+          : status === "fail"
+          ? `<span class="ph" style="background-image:url(${photo})"></span><i class="bad-check"></i>`
           : status === "skip" ? `<b style="font-size:11px;color:rgba(0,0,0,.45)">Skipped</b>`
           : art(item.id);
         return `<button class="guide" data-id="${item.id}"><span class="box">${face}</span><span class="cap">${item.required ? `<i class="req">*</i>` : ""}${item.name}</span></button>`;
@@ -218,7 +239,7 @@
         <div class="hair"></div>
         <div class="body">
           <div class="brand-card"><span class="brand-thumb"></span><span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span></div>
-          <p class="lead">Photograph each point in order. A failed check stays on that point until you retake it. Gallery uploads one photo for the current point.</p>
+          <p class="lead">Each photo moves on immediately. The previous point keeps loading in its slot, then shows passed or not accepted. After every point is sent, only rejected points open again. Skipped points stay skipped.</p>
           <div class="guides">${cells}</div>
           <div class="foot">
             <button class="brand-change" id="brand">Change brand</button>
@@ -251,13 +272,16 @@
         const status = statusOf(entry.id);
         const current = entry.id === item.id;
         const photo = state.shot[entry.id] && state.shot[entry.id].src;
-        const mark = status === "pass" ? `<i class="ok-check"></i>` : status === "fail" ? `<i class="bad-check"></i>` : "";
+        const mark = status === "checking" ? `<i class="spin"></i>`
+          : status === "pass" ? `<i class="ok-check"></i>`
+          : status === "fail" ? `<i class="bad-check"></i>` : "";
         const face = photo ? `<span class="ph" style="background-image:url(${photo})"></span>${mark}` : art(entry.id);
         return `<button class="strip-cell ${current ? "current" : ""}" data-id="${entry.id}" aria-label="${entry.name}">${face}</button>`;
       }).join("");
       const live = state.shot[item.id];
+      const rejected = live && live.status === "fail";
       const stage = live && live.src
-        ? `<div class="shot-stage"><span class="ph" style="position:absolute;inset:0;background-image:url(${live.src})"></span><p class="shot-caption">${item.caption}</p></div>`
+        ? `<div class="shot-stage"><span class="ph" style="position:absolute;inset:0;background-image:url(${live.src})"></span><p class="shot-caption">${rejected ? "Not accepted. Photograph this point again." : item.caption}</p></div>`
         : `<div class="shot-stage"><p class="focus-tip">Can’t focus? Tap the subject.</p><span class="shot-example">${art(item.id)}</span><span class="shot-guide">${art(item.id)}</span><p class="shot-caption">${item.caption}</p></div>`;
       app.innerHTML = `
         <header class="bar"><button class="back" id="back-list" aria-label="Back">‹</button><h1>${item.name}</h1></header>
@@ -270,13 +294,11 @@
           </div>
           <div class="shot-tools">
             <button class="flash ${state.flash ? "on" : ""}" id="flash" aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="${state.flash ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
-            <button class="shutter" id="shutter" ${state.busy ? "disabled" : ""}>${item.required ? "Required" : "Photo"}</button>
-            <button class="gallery" id="gallery" aria-label="Gallery" ${state.busy ? "disabled" : ""}><svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+            <button class="shutter" id="shutter">${item.required ? "Required" : "Photo"}</button>
+            <button class="gallery" id="gallery" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
             <button class="point-skip" id="skip">Skip</button>
           </div>
         </div></div>
-        ${state.busy ? `<div class="veil"><div class="orbit"></div><p>Checking photo…</p></div>` : ""}
-        ${state.fail ? `<div class="veil bad"><div class="mark">×</div><p>${state.fail}</p><button id="got-it">Got it</button></div>` : ""}
         ${state.album ? album() : ""}
         ${state.skip ? skipDialog() : ""}`;
       centerStrip(!state.seenStrip);
@@ -299,8 +321,6 @@
       return `<div class="mask"><div class="dialog"><h2>Skip ${point(state.active).name}</h2><p>A reason is required.</p><textarea id="reason" placeholder="Reason for skipping"></textarea>${state.skipError ? `<p class="err">Enter a reason.</p>` : ""}<div class="dialog-actions"><button id="skip-no">Cancel</button><button id="skip-yes">Confirm</button></div></div></div>`;
     }
     function bindOverlays(id) {
-      const got = document.querySelector("#got-it");
-      if (got) got.onclick = () => { state.fail = null; render(); };
       document.querySelectorAll("[data-sample]").forEach((node) => node.onclick = () => {
         state.album = false;
         upload(id, paintPhoto(id + node.dataset.sample));
@@ -323,34 +343,36 @@
         if (!reason) { state.skipError = true; render(); return; }
         state.shot[id] = { status: "skip", reason };
         state.skip = false;
-        state.active = nextOpen(id);
+        moveOn(id);
         state.seenStrip = true;
         render();
       };
     }
+    function moveOn(id) {
+      const unshot = nextUnshot(id);
+      if (unshot) { state.active = unshot; return; }
+      const fail = nextFail(id);
+      if (fail) state.active = fail;
+    }
     function upload(id, src) {
-      if (state.busy) return;
-      state.busy = true;
-      state.fail = null;
+      if (statusOf(id) === "checking") return;
       state.album = false;
       state.shot[id] = { status: "checking", src };
+      moveOn(id);
+      state.seenStrip = true;
       render();
       setTimeout(() => {
         const item = point(id);
         state.tries[id] = (state.tries[id] || 0) + 1;
         const failed = item.failOnce && state.tries[id] === 1;
-        if (failed) {
-          state.shot[id] = { status: "fail", src };
-          state.fail = "Photo check failed: The subject is out of focus.";
-        } else {
-          state.shot[id] = { status: "pass", src };
-          state.fail = null;
-          state.active = nextOpen(id);
+        state.shot[id] = { status: failed ? "fail" : "pass", src };
+        if (state.screen === "camera" && allShot() && statusOf(state.active) !== "fail") {
+          const fail = POINTS.find((entry) => statusOf(entry.id) === "fail");
+          if (fail) state.active = fail.id;
         }
-        state.busy = false;
         state.seenStrip = true;
         render();
-      }, 800);
+      }, 900);
     }
     function centerStrip(instant) {
       const strip = document.querySelector("#strip");
