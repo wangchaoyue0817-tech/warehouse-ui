@@ -243,7 +243,7 @@
             <button class="finder" id="scan-fixed" aria-label="Scan fixed station code"><i></i></button>
             <p class="lead">Fixed codes</p>
             <div class="codes">
-              ${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b><small>工位号${item.no}</small></button>`).join("")}
+              ${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b></button>`).join("")}
             </div>
           </div>
         </div>
@@ -269,7 +269,7 @@
     }
     function stationOverlay() {
       mountStation();
-      app.insertAdjacentHTML("beforeend", `<div class="mask"><div class="dialog"><h2>Switch station</h2><p>Scan a fixed station code. The badge updates in place.</p><div class="codes">${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b><small>工位号${item.no}</small></button>`).join("")}</div><div class="dialog-actions"><button id="rescan-cancel" type="button">Cancel</button></div></div></div>`);
+      app.insertAdjacentHTML("beforeend", `<div class="mask"><div class="dialog"><h2>Switch station</h2><p>Scan a fixed station code. The badge updates in place.</p><div class="codes">${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b></button>`).join("")}</div><div class="dialog-actions"><button id="rescan-cancel" type="button">Cancel</button></div></div></div>`);
       document.querySelectorAll(".mask [data-code]").forEach((node) => node.onclick = () => acceptStation(node.dataset.code, "switch"));
       document.querySelector("#rescan-cancel").onclick = () => { state.rescan = false; render(); };
     }
