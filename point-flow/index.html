@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>Point photography</title>
   <style>
     :root {
@@ -265,6 +266,7 @@
       render();
     }
     function camera() {
+      if (statusOf(state.active) === "checking") moveOn(state.active);
       const item = point(state.active);
       const ready = requiredDone();
       const progress = `${finishedCount()}/${POINTS.length}`;
@@ -279,9 +281,9 @@
         return `<button class="strip-cell ${current ? "current" : ""}" data-id="${entry.id}" aria-label="${entry.name}">${face}</button>`;
       }).join("");
       const live = state.shot[item.id];
-      const rejected = live && live.status === "fail";
-      const stage = live && live.src
-        ? `<div class="shot-stage"><span class="ph" style="position:absolute;inset:0;background-image:url(${live.src})"></span><p class="shot-caption">${rejected ? "Not accepted. Photograph this point again." : item.caption}</p></div>`
+      const rejected = live && live.status === "fail" && live.src;
+      const stage = rejected
+        ? `<div class="shot-stage"><span class="ph" style="position:absolute;inset:0;background-image:url(${live.src})"></span><p class="shot-caption">Not accepted. Photograph this point again.</p></div>`
         : `<div class="shot-stage"><p class="focus-tip">Can’t focus? Tap the subject.</p><span class="shot-example">${art(item.id)}</span><span class="shot-guide">${art(item.id)}</span><p class="shot-caption">${item.caption}</p></div>`;
       app.innerHTML = `
         <header class="bar"><button class="back" id="back-list" aria-label="Back">‹</button><h1>${item.name}</h1></header>
