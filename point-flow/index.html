@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Point photography</title>
+  <style>
+    :root {
+      --blue-1: #74c8f5; --blue-2: #3e98ff;
+      --grad: linear-gradient(90deg, #74c8f5 0%, #3e98ff 100%);
+      --text: rgba(0,0,0,.88); --muted: rgba(0,0,0,.45); --border: #d9d9d9; --split: #f0f0f0; --bg: #f5f5f5;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { display: grid; place-items: center; background: #eceff3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; color: var(--text); }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .phone { width: 390px; height: 844px; max-height: 100%; background: var(--bg); border-radius: 28px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 12px 40px rgba(0,0,0,.12); display: flex; flex-direction: column; position: relative; }
+    .bar { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 12px 4px 4px; background: white; }
+    .back { width: 40px; height: 40px; border: 0; border-radius: 6px; background: transparent; }
+    .bar h1 { margin: 0; flex: 1; font-size: 17px; }
+    .hair { height: 1px; background: var(--split); }
+    .body { flex: 1; overflow: auto; padding: 12px 16px 20px; min-height: 0; }
+    .body.flush { padding: 0; background: white; display: flex; flex-direction: column; }
+    .scan { display: flex; flex-direction: column; gap: 10px; }
+    .scan p { margin: 0; text-align: center; }
+    .finder { position: relative; height: 280px; border-radius: 8px; background: #1c1c1c; overflow: hidden; }
+    .finder i { position: absolute; left: 16%; right: 16%; top: 24%; height: 1px; background: #fff; box-shadow: 0 0 8px #fff; animation: beam 2.4s ease-in-out infinite alternate; }
+    @keyframes beam { to { transform: translateY(140px); } }
+    .btn { display: block; width: 100%; min-height: 44px; margin: 8px 0; border-radius: 6px; border: 1px solid var(--border); background: white; font-size: 16px; }
+    .btn.primary { border: 0; color: white; font-weight: 700; background: var(--grad); text-shadow: 0 1px 1px rgba(6,64,148,.7); }
+    .btn:disabled { color: rgba(0,0,0,.25); background: rgba(0,0,0,.04); border-color: var(--border); text-shadow: none; cursor: not-allowed; }
+    .brand-card { display: flex; gap: 12px; align-items: center; padding: 12px; background: white; border-radius: 12px; }
+    .brand-thumb { width: 52px; height: 52px; border-radius: 8px; background: linear-gradient(160deg, #8d6a45, #24343a); }
+    .brand-copy { display: flex; flex-direction: column; gap: 2px; }
+    .brand-copy i { align-self: flex-start; font-style: normal; font-size: 11px; color: var(--muted); background: #f5f5f5; border-radius: 4px; padding: 0 6px; }
+    .brand-copy em { font-style: normal; font-size: 12px; color: var(--muted); }
+    .lead { color: rgba(0,0,0,.65); font-size: 13px; line-height: 1.5; }
+    .guides { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 8px; }
+    .guide { border: 0; background: transparent; padding: 0; text-align: center; }
+    .guide .box { display: grid; place-items: center; aspect-ratio: 1; border-radius: 6px; background: #fafafa; border: 1px solid #f0f0f0; position: relative; overflow: hidden; }
+    .guide .box svg, .strip-cell svg, .shot-guide svg, .shot-example svg { width: 78%; height: 78%; }
+    .guide .cap { display: block; margin-top: 6px; font-size: 11px; color: rgba(0,0,0,.65); line-height: 1.3; }
+    .req { color: #ff4d4f; font-family: SimSun, serif; font-style: normal; margin-right: 2px; }
+    .ph { position: absolute; inset: 0; background-size: cover; background-position: center; }
+    .ok-check, .bad-check { position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px white; }
+    .ok-check { background: #52c41a; }
+    .ok-check::after { content: ""; position: absolute; left: 4px; top: 2px; width: 4px; height: 7px; border: solid white; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+    .bad-check { background: #ff4d4f; }
+    .bad-check::before, .bad-check::after { content: ""; position: absolute; left: 7px; top: 3px; width: 1.6px; height: 10px; background: white; }
+    .bad-check::before { transform: rotate(45deg); }
+    .bad-check::after { transform: rotate(-45deg); }
+    .foot { margin-top: 16px; }
+    .brand-change { display: block; width: 100%; min-height: 40px; margin: 0 0 8px; border-radius: 6px; border: 1px solid #d9d9d9; background: #fff; color: #0958d9; font-size: 16px; font-weight: 600; }
+    .shot-cam { display: flex; flex-direction: column; height: 100%; background: white; min-height: 0; }
+    .shot-stage { position: relative; flex: 1; min-height: 220px; background: #241c18; color: white; display: flex; align-items: flex-end; justify-content: center; }
+    .shot-guide { position: absolute; left: 50%; top: 42%; width: 150px; height: 150px; transform: translate(-50%, -50%); }
+    .shot-guide svg { width: 100%; height: 100%; }
+    .shot-example { position: absolute; top: 12px; right: 12px; width: 64px; height: 64px; border-radius: 8px; background: white; display: grid; place-items: center; overflow: hidden; }
+    .focus-tip { position: absolute; top: 14px; left: 12px; margin: 0; max-width: 58%; padding: 6px 10px; border-radius: 14px; background: rgba(0,0,0,.45); font-size: 12px; }
+    .shot-caption { position: relative; z-index: 1; margin: 0; padding: 28px 16px 14px; font-size: 14px; text-align: center; }
+    .shot-strip { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+    .strip-scroll { display: flex; gap: 8px; overflow: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+    .strip-scroll::-webkit-scrollbar { display: none; }
+    .strip-pad { flex: none; width: 0; }
+    .strip-cell { position: relative; flex: none; width: 54px; height: 54px; padding: 0; border-radius: 6px; border: 1px solid #f0f0f0; background: #fafafa; overflow: hidden; }
+    .strip-cell.current { border: 2px solid #3e98ff; }
+    .strip-go { flex: none; width: 58px; height: 58px; border: 0; border-radius: 8px; background: #f2f2f2; color: #c8c8c8; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+    .strip-go b { font-size: 13px; } .strip-go span { font-size: 11px; }
+    .strip-go.on { background: #3e98ff; color: white; font-weight: 700; }
+    .strip-go:disabled { cursor: not-allowed; }
+    .shot-tools { display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "flash shutter gallery" "skip skip skip"; justify-items: center; align-items: center; min-height: 132px; padding: 4px 28px 12px; }
+    .flash { grid-area: flash; } .shutter { grid-area: shutter; } .gallery { grid-area: gallery; }
+    .point-skip { grid-area: skip; border: 0; background: transparent; color: #0958d9; font-size: 15px; font-weight: 600; height: 32px; }
+    .flash, .gallery { width: 48px; height: 48px; border: 0; background: transparent; }
+    .flash.on { color: #faad14; }
+    .shutter { width: 74px; height: 74px; border-radius: 50%; border: 3px solid #262626; background: white; font-size: 13px; font-weight: 600; }
+    .shutter:disabled, .gallery:disabled { opacity: .35; cursor: not-allowed; }
+    .veil { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; align-content: center; gap: 12px; background: rgba(0,0,0,.45); color: white; text-align: center; padding: 24px; }
+    .veil p { margin: 0; max-width: 260px; line-height: 1.45; }
+    .orbit { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); border-top-color: white; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .veil .mark { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
+    .veil.bad .mark { background: #ff4d4f; }
+    .veil.ok .mark { background: #52c41a; }
+    .veil button { min-width: 120px; min-height: 40px; border: 0; border-radius: 6px; background: white; color: #262626; font-weight: 600; }
+    .mask { position: absolute; inset: 0; z-index: 6; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 24px; }
+    .dialog { width: 100%; background: white; border-radius: 12px; padding: 18px 16px 8px; }
+    .dialog h2 { margin: 0 0 8px; font-size: 17px; }
+    .dialog p { margin: 0 0 12px; color: rgba(0,0,0,.65); font-size: 14px; }
+    .dialog textarea { width: 100%; min-height: 72px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+    .dialog .err { color: #ff4d4f; font-size: 13px; margin-top: -6px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .dialog-actions button { border: 0; background: transparent; min-height: 40px; padding: 0 12px; color: #0958d9; font-weight: 600; }
+    .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: white; border-radius: 16px 16px 0 0; padding: 16px 16px 24px; box-shadow: 0 -8px 24px rgba(0,0,0,.12); }
+    .sheet h2 { margin: 0 0 12px; font-size: 16px; }
+    .album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .album button { aspect-ratio: 1; border: 0; border-radius: 8px; padding: 0; }
+    .file { display: block; width: 100%; margin-top: 12px; text-align: center; color: #0958d9; font-weight: 600; }
+    .done { height: 100%; display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; padding: 24px; }
+    .done .mark { width: 64px; height: 64px; border-radius: 50%; background: #52c41a; color: white; display: grid; place-items: center; font-size: 32px; }
+  </style>
+</head>
+<body>
+  <div class="phone" id="app"></div>
+  <script>
+    const POINTS = [
+      { id: "front", name: "Front", required: true, caption: "Photograph the front. Keep the logo clear and complete." },
+      { id: "hardware", name: "Hardware", required: true, failOnce: true, caption: "Photograph the hardware. Keep it clear and complete." },
+      { id: "serial", name: "Serial", required: true, caption: "Photograph the serial. Keep it clear and complete." },
+      { id: "logo", name: "Logo", required: true, caption: "Photograph the logo. Keep it clear and complete." },
+      { id: "interior", name: "Interior", required: false, caption: "Photograph the interior. This point can be skipped." },
+      { id: "stitch", name: "Stitching", required: true, caption: "Photograph the stitching. Keep it clear and complete." },
+      { id: "stamp", name: "Stamp", required: true, caption: "Photograph the stamp. Keep it clear and complete." },
+      { id: "base", name: "Base", required: false, caption: "Photograph the base. This point can be skipped." },
+      { id: "bag", name: "Dust bag", required: false, caption: "Photograph the dust bag. This point can be skipped." }
+    ];
+    const PEN = `fill="none" stroke="#bfbfbf" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"`;
+    const ART = {
+      front: `<circle cx="32" cy="30" r="16" ${PEN}/><text x="32" y="33" text-anchor="middle" font-size="8" fill="#8c8c8c">LOGO</text>`,
+      hardware: `<path d="M20 40V24h24v16" ${PEN}/><path d="M24 24v-6h16v6" ${PEN}/>`,
+      serial: `<path d="M18 22h28M18 32h28M18 42h20" ${PEN}/>`,
+      logo: `<circle cx="32" cy="32" r="14" ${PEN}/><path d="M26 32h12" ${PEN}/>`,
+      interior: `<path d="M18 24h28v20H18z" ${PEN}/><path d="M18 30h28" ${PEN}/>`,
+      stitch: `<path d="M20 40c6-14 18-14 24 0" ${PEN}/><path d="M24 28h16" ${PEN}/>`,
+      stamp: `<rect x="20" y="20" width="24" height="24" rx="4" ${PEN}/>`,
+      base: `<ellipse cx="32" cy="34" rx="16" ry="10" ${PEN}/>`,
+      bag: `<path d="M22 28h20l-2 18H24z" ${PEN}/><path d="M26 28c0-6 12-6 12 0" ${PEN}/>`
+    };
+    const art = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true">${ART[id]}</svg>`;
+    const TONES = ["#8d6a45", "#6d5438", "#3d4c52", "#9a7b58", "#5c4a38", "#24343a", "#b08968", "#6e6256", "#7a6248"];
+
+    const state = {
+      screen: "scan",
+      active: "front",
+      shot: {},
+      tries: {},
+      flash: false,
+      busy: false,
+      fail: null,
+      skip: false,
+      skipError: false,
+      album: false,
+      brandAsk: false,
+      seenStrip: false
+    };
+    const app = document.querySelector("#app");
+
+    function point(id) { return POINTS.find((item) => item.id === id); }
+    function statusOf(id) { return state.shot[id] && state.shot[id].status; }
+    function requiredDone() {
+      return POINTS.every((item) => !item.required || statusOf(item.id) === "pass" || statusOf(item.id) === "skip");
+    }
+    function finishedCount() {
+      return POINTS.filter((item) => statusOf(item.id) === "pass" || statusOf(item.id) === "skip").length;
+    }
+    function nextOpen(fromId) {
+      const start = POINTS.findIndex((item) => item.id === fromId);
+      for (let step = 1; step <= POINTS.length; step++) {
+        const item = POINTS[(start + step) % POINTS.length];
+        const status = statusOf(item.id);
+        if (status !== "pass" && status !== "skip") return item.id;
+      }
+      return fromId;
+    }
+    function paintPhoto(id) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 240; canvas.height = 240;
+      const g = canvas.getContext("2d");
+      const tone = TONES[POINTS.findIndex((item) => item.id === id) % TONES.length];
+      const fill = g.createLinearGradient(0, 0, 240, 240);
+      fill.addColorStop(0, "#f4efe8");
+      fill.addColorStop(1, tone);
+      g.fillStyle = fill;
+      g.fillRect(0, 0, 240, 240);
+      g.fillStyle = "rgba(255,255,255,.55)";
+      g.fillRect(48, 70, 144, 100);
+      return canvas.toDataURL("image/jpeg", 0.8);
+    }
+
+    function render() {
+      const strip = document.querySelector("#strip");
+      if (strip) state.stripLeft = strip.scrollLeft;
+      if (state.screen === "scan") return scan();
+      if (state.screen === "list") return list();
+      if (state.screen === "done") return done();
+      return camera();
+    }
+    function scan() {
+      app.innerHTML = `
+        <header class="bar"><button class="back" id="restart" aria-label="Back">‹</button><h1>Point photography</h1></header>
+        <div class="hair"></div>
+        <div class="body">
+          <div class="scan">
+            <p>Scan the Code 128 barcode on the outer transfer label.</p>
+            <button class="finder" id="scan" aria-label="Scan transfer label"><i></i></button>
+            <p class="lead">Order TTS-10482 · tag TL-88421. Tap the camera to scan.</p>
+          </div>
+        </div>`;
+      document.querySelector("#scan").onclick = () => {
+        state.busy = true; render();
+        setTimeout(() => { state.busy = false; state.screen = "list"; render(); }, 700);
+      };
+      if (state.busy) app.insertAdjacentHTML("beforeend", `<div class="veil"><div class="orbit"></div><p>Loading capture points…</p></div>`);
+    }
+    function list() {
+      const ready = requiredDone();
+      const cells = POINTS.map((item) => {
+        const status = statusOf(item.id);
+        const face = status === "pass"
+          ? `<span class="ph" style="background-image:url(${state.shot[item.id].src})"></span><i class="ok-check"></i>`
+          : status === "skip" ? `<b style="font-size:11px;color:rgba(0,0,0,.45)">Skipped</b>`
+          : art(item.id);
+        return `<button class="guide" data-id="${item.id}"><span class="box">${face}</span><span class="cap">${item.required ? `<i class="req">*</i>` : ""}${item.name}</span></button>`;
+      }).join("");
+      app.innerHTML = `
+        <header class="bar"><button class="back" id="back-scan" aria-label="Back">‹</button><h1>Point photography</h1></header>
+        <div class="hair"></div>
+        <div class="body">
+          <div class="brand-card"><span class="brand-thumb"></span><span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span></div>
+          <p class="lead">Photograph each point in order. A failed check stays on that point until you retake it. Gallery uploads one photo for the current point.</p>
+          <div class="guides">${cells}</div>
+          <div class="foot">
+            <button class="brand-change" id="brand">Change brand</button>
+            <button class="btn primary" id="submit" ${ready ? "" : "disabled"}>Submit photos</button>
+          </div>
+        </div>
+        ${state.brandAsk ? `<div class="mask"><div class="dialog"><h2>Change brand</h2><p>Remove the saved photos from this point?</p><div class="dialog-actions"><button id="brand-no">Cancel</button><button id="brand-yes">Confirm</button></div></div></div>` : ""}`;
+      document.querySelector("#back-scan").onclick = () => { state.screen = "scan"; render(); };
+      document.querySelectorAll(".guide").forEach((node) => node.onclick = () => open(node.dataset.id));
+      document.querySelector("#brand").onclick = () => { state.brandAsk = true; render(); };
+      document.querySelector("#submit").onclick = () => { if (ready) finish(); };
+      const no = document.querySelector("#brand-no");
+      const yes = document.querySelector("#brand-yes");
+      if (no) no.onclick = () => { state.brandAsk = false; render(); };
+      if (yes) yes.onclick = () => { state.shot = {}; state.tries = {}; state.brandAsk = false; state.active = "front"; render(); };
+    }
+    function open(id) {
+      state.active = id;
+      state.screen = "camera";
+      state.fail = null;
+      state.album = false;
+      state.seenStrip = false;
+      render();
+    }
+    function camera() {
+      const item = point(state.active);
+      const ready = requiredDone();
+      const progress = `${finishedCount()}/${POINTS.length}`;
+      const cells = POINTS.map((entry) => {
+        const status = statusOf(entry.id);
+        const current = entry.id === item.id;
+        const photo = state.shot[entry.id] && state.shot[entry.id].src;
+        const mark = status === "pass" ? `<i class="ok-check"></i>` : status === "fail" ? `<i class="bad-check"></i>` : "";
+        const face = photo ? `<span class="ph" style="background-image:url(${photo})"></span>${mark}` : art(entry.id);
+        return `<button class="strip-cell ${current ? "current" : ""}" data-id="${entry.id}" aria-label="${entry.name}">${face}</button>`;
+      }).join("");
+      const live = state.shot[item.id];
+      const stage = live && live.src
+        ? `<div class="shot-stage"><span class="ph" style="position:absolute;inset:0;background-image:url(${live.src})"></span><p class="shot-caption">${item.caption}</p></div>`
+        : `<div class="shot-stage"><p class="focus-tip">Can’t focus? Tap the subject.</p><span class="shot-example">${art(item.id)}</span><span class="shot-guide">${art(item.id)}</span><p class="shot-caption">${item.caption}</p></div>`;
+      app.innerHTML = `
+        <header class="bar"><button class="back" id="back-list" aria-label="Back">‹</button><h1>${item.name}</h1></header>
+        <div class="hair"></div>
+        <div class="body flush"><div class="shot-cam">
+          ${stage}
+          <div class="shot-strip">
+            <div class="strip-scroll" id="strip"><span class="strip-pad"></span>${cells}<span class="strip-pad"></span></div>
+            <button class="strip-go ${ready ? "on" : ""}" id="strip-submit" ${ready ? "" : "disabled"}><b>${progress}</b><span>Submit</span></button>
+          </div>
+          <div class="shot-tools">
+            <button class="flash ${state.flash ? "on" : ""}" id="flash" aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="${state.flash ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+            <button class="shutter" id="shutter" ${state.busy ? "disabled" : ""}>${item.required ? "Required" : "Photo"}</button>
+            <button class="gallery" id="gallery" aria-label="Gallery" ${state.busy ? "disabled" : ""}><svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+            <button class="point-skip" id="skip">Skip</button>
+          </div>
+        </div></div>
+        ${state.busy ? `<div class="veil"><div class="orbit"></div><p>Checking photo…</p></div>` : ""}
+        ${state.fail ? `<div class="veil bad"><div class="mark">×</div><p>${state.fail}</p><button id="got-it">Got it</button></div>` : ""}
+        ${state.album ? album() : ""}
+        ${state.skip ? skipDialog() : ""}`;
+      centerStrip(!state.seenStrip);
+      state.seenStrip = true;
+      document.querySelector("#back-list").onclick = () => { state.screen = "list"; render(); };
+      document.querySelectorAll(".strip-cell").forEach((node) => node.onclick = () => { state.active = node.dataset.id; state.fail = null; render(); });
+      document.querySelector("#flash").onclick = () => { state.flash = !state.flash; render(); };
+      document.querySelector("#shutter").onclick = () => upload(item.id, paintPhoto(item.id));
+      document.querySelector("#gallery").onclick = () => { state.album = true; render(); };
+      document.querySelector("#skip").onclick = () => { state.skip = true; state.skipError = false; render(); };
+      const submit = document.querySelector("#strip-submit");
+      if (ready) submit.onclick = finish;
+      bindOverlays(item.id);
+    }
+    function album() {
+      const samples = TONES.slice(0, 3).map((color, index) => `<button data-sample="${index}" style="background:${color}" aria-label="Album photo ${index + 1}"></button>`).join("");
+      return `<div class="sheet"><h2>Album</h2><div class="album">${samples}</div><label class="file">Choose from this device<input id="file" type="file" accept="image/*" hidden></label><button class="btn" id="album-cancel">Cancel</button></div>`;
+    }
+    function skipDialog() {
+      return `<div class="mask"><div class="dialog"><h2>Skip ${point(state.active).name}</h2><p>A reason is required.</p><textarea id="reason" placeholder="Reason for skipping"></textarea>${state.skipError ? `<p class="err">Enter a reason.</p>` : ""}<div class="dialog-actions"><button id="skip-no">Cancel</button><button id="skip-yes">Confirm</button></div></div></div>`;
+    }
+    function bindOverlays(id) {
+      const got = document.querySelector("#got-it");
+      if (got) got.onclick = () => { state.fail = null; render(); };
+      document.querySelectorAll("[data-sample]").forEach((node) => node.onclick = () => {
+        state.album = false;
+        upload(id, paintPhoto(id + node.dataset.sample));
+      });
+      const file = document.querySelector("#file");
+      if (file) file.onchange = () => {
+        const chosen = file.files && file.files[0];
+        if (!chosen) return;
+        const reader = new FileReader();
+        reader.onload = () => { state.album = false; upload(id, reader.result); };
+        reader.readAsDataURL(chosen);
+      };
+      const cancel = document.querySelector("#album-cancel");
+      if (cancel) cancel.onclick = () => { state.album = false; render(); };
+      const skipNo = document.querySelector("#skip-no");
+      const skipYes = document.querySelector("#skip-yes");
+      if (skipNo) skipNo.onclick = () => { state.skip = false; render(); };
+      if (skipYes) skipYes.onclick = () => {
+        const reason = document.querySelector("#reason").value.trim();
+        if (!reason) { state.skipError = true; render(); return; }
+        state.shot[id] = { status: "skip", reason };
+        state.skip = false;
+        state.active = nextOpen(id);
+        state.seenStrip = true;
+        render();
+      };
+    }
+    function upload(id, src) {
+      if (state.busy) return;
+      state.busy = true;
+      state.fail = null;
+      state.album = false;
+      state.shot[id] = { status: "checking", src };
+      render();
+      setTimeout(() => {
+        const item = point(id);
+        state.tries[id] = (state.tries[id] || 0) + 1;
+        const failed = item.failOnce && state.tries[id] === 1;
+        if (failed) {
+          state.shot[id] = { status: "fail", src };
+          state.fail = "Photo check failed: The subject is out of focus.";
+        } else {
+          state.shot[id] = { status: "pass", src };
+          state.fail = null;
+          state.active = nextOpen(id);
+        }
+        state.busy = false;
+        state.seenStrip = true;
+        render();
+      }, 800);
+    }
+    function centerStrip(instant) {
+      const strip = document.querySelector("#strip");
+      const cell = strip && strip.querySelector(".current");
+      const pads = strip && strip.querySelectorAll(".strip-pad");
+      if (!strip || !cell) return;
+      const pad = Math.max(0, (strip.clientWidth - cell.offsetWidth) / 2);
+      pads[0].style.width = pad + "px";
+      pads[1].style.width = pad + "px";
+      const target = Math.max(0, cell.offsetLeft - pad);
+      if (instant || state.stripLeft == null) {
+        strip.scrollLeft = target;
+        return;
+      }
+      strip.scrollLeft = state.stripLeft;
+      if (Math.abs(state.stripLeft - target) > 1) strip.scrollTo({ left: target, behavior: "smooth" });
+    }
+    function finish() {
+      state.screen = "done";
+      state.fail = null;
+      render();
+    }
+    function done() {
+      app.innerHTML = `
+        <header class="bar"><h1>Point photography</h1></header>
+        <div class="hair"></div>
+        <div class="done"><div class="mark">✓</div><h2>Photos submitted</h2><p class="lead">Order TTS-10482 · ${finishedCount()} of ${POINTS.length} points sent.</p><button class="btn primary" id="again">Start again</button></div>`;
+      document.querySelector("#again").onclick = () => {
+        state.screen = "scan"; state.shot = {}; state.tries = {}; state.active = "front"; state.seenStrip = false; render();
+      };
+    }
+    render();
+  </script>
+</body>
+</html>
