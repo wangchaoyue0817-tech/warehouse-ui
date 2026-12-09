@@ -17,6 +17,12 @@
     button, input, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; }
     .phone { width: 390px; height: 844px; max-height: 100%; background: var(--bg); border-radius: 28px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 12px 40px rgba(0,0,0,.12); display: flex; flex-direction: column; position: relative; }
+    .station-float { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; align-items: center; gap: 6px; max-width: 168px; padding: 2px 4px 2px 10px; border: 1px solid #d9d9d9; border-radius: 16px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .station-float b { font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .station-float button { border: 0; border-radius: 12px; background: #e6f4ff; color: #0958d9; min-height: 28px; padding: 0 8px; font-size: 12px; font-weight: 700; }
+    .codes { display: grid; gap: 8px; margin-top: 12px; }
+    .codes button { min-height: 48px; border: 1px solid var(--border); border-radius: 8px; background: white; text-align: left; padding: 8px 12px; }
+    .codes small { display: block; color: var(--muted); font-size: 12px; }
     .bar { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 12px 4px 4px; background: white; }
     .back { width: 40px; height: 40px; border: 0; border-radius: 6px; background: transparent; }
     .bar h1 { margin: 0; flex: 1; font-size: 17px; }
@@ -133,8 +139,15 @@
     const art = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true">${ART[id]}</svg>`;
     const TONES = ["#8d6a45", "#6d5438", "#3d4c52", "#9a7b58", "#5c4a38", "#24343a", "#b08968", "#6e6256", "#7a6248"];
 
+    const STATIONS = [
+      { code: "WS-1001", no: 1 },
+      { code: "WS-1002", no: 2 },
+      { code: "WS-1003", no: 3 }
+    ];
     const state = {
-      screen: "scan",
+      screen: "bind",
+      station: null,
+      rescan: false,
       active: "front",
       shot: {},
       tries: {},
@@ -198,10 +211,55 @@
     function render() {
       const strip = document.querySelector("#strip");
       if (strip) state.stripLeft = strip.scrollLeft;
-      if (state.screen === "scan") return scan();
-      if (state.screen === "list") return list();
-      if (state.screen === "done") return done();
-      return camera();
+      if (state.screen === "bind" || state.screen === "checkout") return stationScan(state.screen);
+      if (state.screen === "scan") scan();
+      else if (state.screen === "list") list();
+      else if (state.screen === "done") return done();
+      else camera();
+      if (state.rescan) stationOverlay();
+      else mountStation();
+    }
+    function stationLabel() { return state.station ? `工位号${state.station.no}` : ""; }
+    function stationScan(purpose) {
+      const ending = purpose === "checkout";
+      app.innerHTML = `
+        <header class="bar"><h1>${ending ? "End station" : "Bind station"}</h1></header>
+        <div class="hair"></div>
+        <div class="body">
+          <div class="scan">
+            <p>${ending ? "Scan the station code again. A successful scan ends this job." : "Scan the fixed station code to bind this workstation."}</p>
+            <button class="finder" id="scan-fixed" aria-label="Scan fixed station code"><i></i></button>
+            <p class="lead">Fixed codes</p>
+            <div class="codes">
+              ${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b><small>工位号${item.no}</small></button>`).join("")}
+            </div>
+          </div>
+        </div>
+        ${ending && state.station ? `<p class="lead">Current station: ${stationLabel()}</p>` : ""}`;
+      document.querySelector("#scan-fixed").onclick = () => acceptStation("WS-1001", purpose);
+      document.querySelectorAll("[data-code]").forEach((node) => node.onclick = () => acceptStation(node.dataset.code, purpose));
+    }
+    function acceptStation(code, purpose) {
+      const found = STATIONS.find((item) => item.code === code);
+      if (!found) return;
+      state.station = found;
+      state.rescan = false;
+      if (purpose === "bind") state.screen = "scan";
+      if (purpose === "checkout") state.screen = "done";
+      render();
+    }
+    function mountStation() {
+      if (!state.station) return;
+      const title = app.querySelector(".bar h1");
+      if (title) title.style.paddingRight = "124px";
+      app.insertAdjacentHTML("beforeend", `<div class="station-float"><b>${stationLabel()}</b><button id="switch-station" type="button">切换</button></div>`);
+      document.querySelector("#switch-station").onclick = () => { state.rescan = true; render(); };
+    }
+    function stationOverlay() {
+      mountStation();
+      app.insertAdjacentHTML("beforeend", `<div class="mask"><div class="dialog"><h2>Switch station</h2><p>Scan a fixed station code. The badge updates in place.</p><div class="codes">${STATIONS.map((item) => `<button data-code="${item.code}"><b>${item.code}</b><small>工位号${item.no}</small></button>`).join("")}</div><div class="dialog-actions"><button id="rescan-cancel" type="button">Cancel</button></div></div></div>`);
+      document.querySelectorAll(".mask [data-code]").forEach((node) => node.onclick = () => acceptStation(node.dataset.code, "switch"));
+      document.querySelector("#rescan-cancel").onclick = () => { state.rescan = false; render(); };
     }
     function scan() {
       app.innerHTML = `
@@ -393,7 +451,8 @@
       if (Math.abs(state.stripLeft - target) > 1) strip.scrollTo({ left: target, behavior: "smooth" });
     }
     function finish() {
-      state.screen = "done";
+      state.screen = "checkout";
+      state.rescan = false;
       state.fail = null;
       render();
     }
@@ -401,9 +460,9 @@
       app.innerHTML = `
         <header class="bar"><h1>Point photography</h1></header>
         <div class="hair"></div>
-        <div class="done"><div class="mark">✓</div><h2>Photos submitted</h2><p class="lead">Order TTS-10482 · ${finishedCount()} of ${POINTS.length} points sent.</p><button class="btn primary" id="again">Start again</button></div>`;
+        <div class="done"><div class="mark">✓</div><h2>Job ended</h2><p class="lead">${stationLabel()} confirmed. Order TTS-10482 · ${finishedCount()} of ${POINTS.length} points sent.</p><button class="btn primary" id="again">Start again</button></div>`;
       document.querySelector("#again").onclick = () => {
-        state.screen = "scan"; state.shot = {}; state.tries = {}; state.active = "front"; state.seenStrip = false; render();
+        state.screen = "bind"; state.station = null; state.rescan = false; state.shot = {}; state.tries = {}; state.active = "front"; state.seenStrip = false; render();
       };
     }
     render();
