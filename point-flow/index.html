@@ -120,7 +120,7 @@
       { id: "logo", name: "Logo", required: true, caption: "Photograph the logo. Keep it clear and complete." },
       { id: "interior", name: "Interior", required: false, caption: "Photograph the interior. This point can be skipped." },
       { id: "stitch", name: "Stitching", required: true, caption: "Photograph the stitching. Keep it clear and complete." },
-      { id: "stamp", name: "Stamp", required: true, caption: "Photograph the stamp. Keep it clear and complete." },
+      { id: "stamp", name: "Stamp", required: true, failOnce: true, caption: "Photograph the stamp. Keep it clear and complete." },
       { id: "base", name: "Base", required: false, caption: "Photograph the base. This point can be skipped." },
       { id: "bag", name: "Dust bag", required: false, caption: "Photograph the dust bag. This point can be skipped." }
     ];
@@ -307,7 +307,7 @@
         <div class="hair"></div>
         <div class="body">
           <div class="brand-card"><span class="brand-thumb"></span><span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span></div>
-          <p class="lead">Each photo moves on immediately. The previous point keeps loading in its slot, then shows passed or not accepted. After every point is sent, only rejected points open again. Skipped points stay skipped.</p>
+          <p class="lead">Hardware and Stamp are not accepted the first time. After every point is sent, the camera opens Hardware, then Stamp. When both have passed, it stops jumping.</p>
           <div class="guides">${cells}</div>
           <div class="foot">
             <button class="brand-change" id="brand">Change brand</button>
