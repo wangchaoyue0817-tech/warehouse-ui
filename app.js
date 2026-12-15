@@ -205,8 +205,7 @@ function home(unread) {
   const entries = [
     ["recv-scan", "Inspect & bind tag", "Inspect, then bind the tag", `<path fill="#3E98FF" d="M4 4.2h7.4L20 12.8l-7.2 7.2L4 11.6V4.2z"/><circle cx="8.2" cy="8.4" r="1.35" fill="#fff"/>`],
     ["tr-scan", "Print transfer label", "Print one outer label", `<path fill="#3E98FF" d="M7 3.5h10V8H7z"/><path fill="#3E98FF" d="M5 8h14a2 2 0 0 1 2 2v5h-3v-1.5H6V15H3v-5a2 2 0 0 1 2-2z"/><path fill="#69B4FF" d="M7 13.5h10V20H7z"/>`],
-    ["q-scan", "Quality check", "Appearance and detail photos", `<path fill="#3E98FF" d="M8 3h8v2.4H8z"/><path fill="#3E98FF" d="M6.5 5h11a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8.8 12.2 11 14.4 15.4 10" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`],
-    ["cap-scan", "Point photography", "Capture the required points", `<path fill="#3E98FF" d="M8 6h2.1L11.6 4.4h4.8L18 6h2.2A1.8 1.8 0 0 1 22 7.8v9.4a1.8 1.8 0 0 1-1.8 1.8H3.8A1.8 1.8 0 0 1 2 17.2V7.8A1.8 1.8 0 0 1 3.8 6H8z"/><circle cx="12" cy="12.4" r="3.1" fill="#fff"/><circle cx="12" cy="12.4" r="1.5" fill="#3E98FF"/>`],
+    ["cap-scan", "Point photography", "Appraisal points, then quality photos", `<path fill="#3E98FF" d="M8 6h2.1L11.6 4.4h4.8L18 6h2.2A1.8 1.8 0 0 1 22 7.8v9.4a1.8 1.8 0 0 1-1.8 1.8H3.8A1.8 1.8 0 0 1 2 17.2V7.8A1.8 1.8 0 0 1 3.8 6H8z"/><circle cx="12" cy="12.4" r="3.1" fill="#fff"/><circle cx="12" cy="12.4" r="1.5" fill="#3E98FF"/>`],
     ["out-home", "Ship / return", "Ship out or return", `<path fill="#3E98FF" d="M12 2.6 21 7v10l-9 4.4L3 17V7l9-4.4z"/><path fill="#fff" fill-opacity=".55" d="M12 12.2 3.6 7.8 12 3.6l8.4 4.2L12 12.2z"/>`]
   ];
   return screen({ bare: true, body: `
@@ -224,21 +223,31 @@ function home(unread) {
     </div>
   ` });
 }
+const QUALITY_NOTE = "Don’t repeat exterior views or defects already in the appraisal photos. Add only the parts still missing.";
+const APPEARANCE_MIN = 3;
+const APPEARANCE_MAX = 7;
+const DETAIL_MAX = 5;
 const QUALITY_BAG = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#f4efe8"/><path d="M22 26h20l-1.6 20H23.6L22 26z" fill="#c4a27a"/><path d="M26 26c0-5 3.2-9 6-9s6 4 6 9" fill="none" stroke="#c4a27a" stroke-width="2.4"/><rect x="29" y="33" width="6" height="5" rx="1" fill="#ead8c0"/></svg>`;
 function qualityPhotos(count) {
   return Array.from({ length: count }, () => `<div class="q-photo">${QUALITY_BAG}</div>`).join("");
 }
 function qualitySection(title, note, count, max, addGo) {
-  const add = count < max && addGo ? `<button class="q-photo add" data-go="${addGo}" aria-label="Add photo">+</button>` : "";
-  return `<section class="q-card"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p></section>`;
+  const add = count >= max ? "" : addGo
+    ? `<button class="q-photo add" data-go="${addGo}" aria-label="Add photo">+</button>`
+    : `<button class="q-photo add" disabled aria-label="Add photo">+</button>`;
+  return `<section class="q-card${addGo || count >= max ? "" : " is-locked"}"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p></section>`;
 }
-function qualityPage(appearance, detail) {
-  const ready = appearance >= 5 && appearance <= 10 && detail >= 7 && detail <= 10;
-  return `
-    ${qualitySection("Appearance photos (at least 5, at most 10)", "The first photo is the cover. Add the other exterior photos.", appearance, 10, `q-camera@A${appearance}d${detail}`)}
-    ${qualitySection("Detail photos (at least 7, at most 10)", "Upload photos of the product details.", detail, 10, `q-camera@D${detail}a${appearance}`)}
-    ${btn("Submit quality check", ready ? "q-done" : "", { primary: true, disabled: !ready })}
-  `;
+function qualityBands(appearance, detail, locked) {
+  const appearanceGo = locked ? "" : `q-camera@A${appearance}d${detail}`;
+  const detailLocked = locked || appearance < APPEARANCE_MIN;
+  const detailGo = detailLocked ? "" : `q-camera@D${detail}a${appearance}`;
+  return `<div class="quality-block">
+    <h2 class="section-label">Quality check</h2>
+    <p class="q-hint">${QUALITY_NOTE}</p>
+    ${locked ? `<p class="q-hint">Finish the required appraisal points first.</p>` : ""}
+    ${qualitySection(`Appearance<em>${appearance}/${APPEARANCE_MAX} · at least ${APPEARANCE_MIN}</em>`, "At least 3, at most 7. The first photo is the cover.", appearance, APPEARANCE_MAX, appearanceGo)}
+    ${qualitySection(`Details<em>up to ${DETAIL_MAX}</em>`, `${detailLocked && !locked ? "Available after 3 appearance photos. " : ""}Optional. Leave empty if nothing else is needed.`, detail, DETAIL_MAX, detailGo)}
+  </div>`;
 }
 function parseQuality(mode) {
   const key = mode || "a0d0";
@@ -258,10 +267,10 @@ function parseQuality(mode) {
   if (detail) return { focus: "d", a: 0, d: Number(detail[1]) };
   return { focus: "a", a: 0, d: 0 };
 }
-function qualitySlots(done, min, prefix, spinning) {
+function qualitySlots(done, min, max, prefix, spinning) {
   const slots = [];
   let marked = false;
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= max; i++) {
     let state = i <= done ? "done" : "wait";
     if (spinning && state === "wait" && !marked) { state = "spin"; marked = true; }
     slots.push({ id: `${prefix}${i}`, name: `${prefix === "a" ? "Appearance" : "Detail"} ${i}`, required: i <= min, state, icon: "photo", go: "" });
@@ -271,20 +280,24 @@ function qualitySlots(done, min, prefix, spinning) {
 function qualityCamera(mode, extra = {}) {
   const { focus, a, d } = parseQuality(mode);
   const detail = focus === "d";
-  const done = detail ? d : a;
-  const min = detail ? 7 : 5;
-  const items = qualitySlots(done, min, detail ? "d" : "a", extra.spinning);
+  const done = Math.min(detail ? d : a, detail ? DETAIL_MAX : APPEARANCE_MAX);
+  const min = detail ? 0 : APPEARANCE_MIN;
+  const max = detail ? DETAIL_MAX : APPEARANCE_MAX;
+  const items = qualitySlots(done, min, max, detail ? "d" : "a", extra.spinning);
   const active = items.find((item) => item.state !== "done") || items[items.length - 1];
-  const left = 10 - done;
-  const batch = 4;
-  const next = Math.min(10, done + 1);
-  const added = Math.min(10, done + batch);
-  const shutterGo = done < 10 ? `q-camera@${detail ? `D${next}a${a}` : `A${next}d${d}`}` : "";
-  const galleryGo = left >= batch
-    ? `q-camera@${detail ? `D${added}a${a}` : `A${added}d${d}`}`
-    : `q-too-many@${detail ? `D${done}a${a}` : `A${done}d${d}`}`;
-  const requiredDone = Math.min(done, min);
-  const ready = done >= min && done <= 10;
+  const left = max - done;
+  const next = Math.min(max, done + 1);
+  const added = Math.min(max, done + Math.min(4, left));
+  const token = detail ? `D${next}a${a}` : `A${next}d${d}`;
+  const stay = detail ? `D${done}a${a}` : `A${done}d${d}`;
+  const shutterGo = done < max ? `q-camera@${token}` : null;
+  const galleryGo = left >= 4 ? `q-camera@${detail ? `D${added}a${a}` : `A${added}d${d}`}` : `q-too-many@${stay}`;
+  const ready = detail ? true : done >= min;
+  const progress = detail ? `${done}/${max}` : (done < min ? `${done}/${min}` : `${done}/${max}`);
+  const submitLabel = detail && a >= APPEARANCE_MIN ? "Done" : "Next";
+  const submitGo = !detail
+    ? `q-camera@D${d}a${a}`
+    : (a >= APPEARANCE_MIN ? `q-empty@a${a}d${d}` : `q-camera@A${a}d${d}`);
   return screen({
     title: detail ? "Details" : "Appearance",
     back: `q-empty@a${a}d${d}`,
@@ -296,13 +309,16 @@ function qualityCamera(mode, extra = {}) {
       example: false,
       skip: false,
       caption: detail
-        ? "Photograph a detail. Keep it clear and complete."
-        : "Photograph the appearance. Keep it clear and complete.",
+        ? (a < APPEARANCE_MIN
+          ? "Add at least 3 appearance photos before submitting. Detail photos are optional."
+          : "Optional, up to 5. Add a missing part, or return and submit if nothing else is needed.")
+        : "Add an area the appraisal photos don’t cover. At least 3, at most 7. The first photo is the cover.",
       shutterGo,
       galleryGo,
       ready,
-      progress: `${requiredDone}/${min}`,
-      submitGo: `q-empty@a${a}d${d}`
+      progress,
+      submitLabel,
+      submitGo
     })
   });
 }
@@ -336,7 +352,11 @@ function pointReady(items) {
   return items.every((point) => !point.required || point.state === "done" || point.state === "skip");
 }
 function pointBoard(items, opt = {}) {
-  const ready = pointReady(items);
+  const appearance = opt.appearance || 0;
+  const detail = opt.detail || 0;
+  const showQuality = opt.quality !== false;
+  const locked = showQuality && !pointReady(items);
+  const ready = pointReady(items) && (!showQuality || (appearance >= APPEARANCE_MIN && appearance <= APPEARANCE_MAX && detail <= DETAIL_MAX));
   const cells = items.map((point) => {
     const go = point.go || (point.state === "done" ? "cap-detail" : point.state === "skip" ? "cap-skip" : "cap-camera");
     const face = point.state === "done"
@@ -354,8 +374,10 @@ function pointBoard(items, opt = {}) {
       <span class="brand-thumb ph"></span>
       <span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span>
     </div>
-    <p class="point-lead">${opt.lead || "Photograph each point in order. Keep the subject clear and complete."}</p>
+    <p class="point-lead">${opt.lead || "Photograph the appraisal points first, then the quality photos."}</p>
+    <h2 class="section-label">Appraisal</h2>
     <div class="guides">${cells}</div>
+    ${showQuality ? qualityBands(appearance, detail, locked) : ""}
     <div class="point-foot">
       ${opt.change === false ? "" : `<button class="brand-change" data-go="cap-group">Change brand</button>`}
       ${btn("Submit photos", ready ? (opt.submitGo || "cap-ack") : "", { primary: true, disabled: !ready })}
@@ -385,9 +407,10 @@ function pointCamera(items, active, opt = {}) {
     return `<button class="strip-cell ${cellState}" ${dest ? `data-go="${dest}"` : ""} aria-label="${item.name}">${face}</button>`;
   }).join("");
   const submitGo = opt.submitGo || "cap-ack";
+  const submitLabel = opt.submitLabel || "Submit";
   const submit = ready
-    ? `<button class="strip-go on" data-go="${submitGo}"><b>${progress}</b><span>Submit</span></button>`
-    : `<button class="strip-go" disabled><b>${progress}</b><span>Submit</span></button>`;
+    ? `<button class="strip-go on" data-go="${submitGo}"><b>${progress}</b><span>${submitLabel}</span></button>`
+    : `<button class="strip-go" disabled><b>${progress}</b><span>${submitLabel}</span></button>`;
   const caption = opt.caption || `Photograph the ${point.name.toLowerCase()}. Keep it clear and complete.`;
   const example = opt.example === false ? "" : `<span class="shot-example">${art(point)}</span>`;
   const stage = opt.shot
@@ -399,12 +422,15 @@ function pointCamera(items, active, opt = {}) {
         <p class="shot-caption">${caption}</p>
       </div>`;
   const skip = opt.skip === false ? "" : `<button class="point-skip" data-go="cap-skip">Skip</button>`;
+  const shutterDest = opt.shutterGo === null ? "" : (opt.shutterGo || "cap-checking");
+  const galleryDest = opt.galleryGo === null ? "" : (opt.galleryGo || shutterDest || "cap-checking");
+  const reviewGo = opt.reviewGo || (ready ? "cap-ready" : "cap-points");
   const tools = opt.shot
-    ? `<div class="shot-review"><button data-go="cap-camera">Retake</button><button class="next" data-go="${ready ? "cap-ready" : "cap-points"}">Next</button></div>`
+    ? `<div class="shot-review"><button data-go="cap-camera">Retake</button><button class="next" data-go="${reviewGo}">Next</button></div>`
     : `<div class="shot-tools${opt.skip === false ? " noskip" : ""}">
         <button class="flash" data-flash aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
-        <button class="shutter word" data-go="${opt.shutterGo || "cap-checking"}">${point.required ? "Required" : "Photo"}</button>
-        <button class="gallery" data-go="${opt.galleryGo || opt.shutterGo || "cap-checking"}" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        ${shutterDest ? `<button class="shutter word" data-go="${shutterDest}">${point.required ? "Required" : "Photo"}</button>` : `<button class="shutter word" disabled>${point.required ? "Required" : "Photo"}</button>`}
+        ${galleryDest ? `<button class="gallery" data-go="${galleryDest}" aria-label="Gallery">` : `<button class="gallery" disabled aria-label="Gallery">`}<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
         ${skip}
       </div>`;
   return `<div class="shot-cam">${stage}<div class="shot-strip"><div class="strip-scroll"><span class="strip-pad"></span>${strip}<span class="strip-pad"></span></div>${submit}</div>${tools}</div>`;
@@ -759,54 +785,54 @@ const CASES = [
       ${btn("Scan another parcel", "out-scan")}
     `) },
 
-  { id: "q-scan", group: "质检", name: "扫描转运标", when: "质检从转运标开始，不走手工单号。", src: "QualityActivity.scan",
-    render: () => screen({ title: "Quality check", back: "msg-badge", body: `${finder("Scan the Code 128 barcode on the outer transfer label.")}${btn("Unable to scan?", "q-manual")}` }) },
+  { id: "q-scan", group: "质检", name: "不再单独扫码", when: "质检并进鉴定拍照。转运标只在开始时扫一次，结束工位时再扫一次。", src: "CaptureActivity.scan",
+    render: () => screen({ title: "Point photography", back: "msg-badge", body: `${finder("Scan the Code 128 barcode once. This scan covers appraisal and quality photos.")}${btn("Unable to scan?", "q-manual")}` }) },
   { id: "q-manual", group: "质检", name: "转运标无法识别", when: "查不到唯一订单时，转人工，不在这里继续拍。", src: "QualityActivity.lookup",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "The package could not be identified. Refer it for manual handling.", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
-  { id: "q-terminated", group: "质检", name: "质检时订单已终止", when: "扫到的订单已经被平台终止。", src: "QualityActivity.showStatus",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
-  { id: "q-loading", group: "质检", name: "正在读取质检要求", when: "已经定位订单，正在取外观和细节要拍多少张。", src: "QualityActivity.load",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "Please wait…", kind: "waiting", dim: true, body: `<h2 class="plain">${ORDER}</h2>` }) },
-  { id: "q-empty", group: "质检", name: "外观和细节都还没拍", when: "外观和细节分开拍。传图页里的提交只是回到这一页。两组都达到必传张数后，才点亮底部这一个提交。", src: "QualityActivity.render",
-    render: (mode) => { const { a, d } = parseQuality(mode); return screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(a, d) }); } },
-  { id: "q-partial", group: "质检", name: "只拍了部分照片", when: "只完成其中一组。底部统一提交仍然关闭，要等另一组也达到必传张数。", src: "QualityActivity.render",
-    render: (mode) => { const counts = mode === "details" ? { a: 0, d: 7 } : { a: 6, d: 0 }; return screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(counts.a, counts.d) }); } },
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "The package could not be identified. Refer it for manual handling.", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
+  { id: "q-terminated", group: "质检", name: "拍照时订单已终止", when: "扫到的订单已经被平台终止。", src: "QualityActivity.showStatus",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another parcel", "q-scan") }) },
+  { id: "q-loading", group: "质检", name: "正在读取拍摄要求", when: "已经定位订单，正在取鉴定点和质检张数。", src: "QualityActivity.load",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "Please wait…", kind: "waiting", dim: true, body: `<h2 class="plain">${ORDER}</h2>` }) },
+  { id: "q-empty", group: "质检", name: "鉴定点下面是质检", when: "外观和细节列在鉴定点下面。必传鉴定点没齐时，质检还不能拍。", src: "QualityActivity.render",
+    render: (mode) => { const { a, d } = parseQuality(mode); const done = a + d > 0; return screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints(done ? { front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done" } : { front: "done", serial: "spin" }), { appearance: a, detail: d }) }); } },
+  { id: "q-partial", group: "质检", name: "外观还没到 3 张", when: "鉴定点已齐，但外观少于 3 张。细节即使拍了也不能提交。", src: "QualityActivity.render",
+    render: (mode) => { const counts = mode === "details" ? { a: 2, d: 2 } : { a: 2, d: 0 }; return screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({ front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done" }), { appearance: counts.a, detail: counts.d }) }); } },
   { id: "q-uploading", group: "质检", name: "照片正在上传", when: "当前这一组的槽位还在上传，不能当成已成功。", src: "QualityActivity.addSpinner",
     render: () => qualityCamera("A0d0", { spinning: true }) },
-  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观至少 5 张、细节至少 7 张。底部唯一的提交点亮，一次提交两组。", src: "QualityActivity.render",
-    render: () => screen({ title: "Quality check", back: "q-scan", tight: true, body: qualityPage(8, 7) }) },
-  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "一次只拍一组。本组必传张数够了，传图页右侧提交点亮，点它回到质检页，不在这里最终提交。", src: "QualityActivity.openGroup",
+  { id: "q-ready", group: "质检", name: "张数够了，可以提交", when: "外观 3 到 7 张即可提交。细节可以不拍，最多 5 张。鉴定和质检一次提交。", src: "QualityActivity.render",
+    render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({ front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done" }), { appearance: 4, detail: 0 }) }) },
+  { id: "q-camera", group: "质检", name: "正在拍摄外观", when: "先拍外观，3 张后可以进入细节。细节最多 5 张，可以不拍。右侧按钮回到鉴定点列表，不在这里最终提交。", src: "QualityActivity.openGroup",
     render: (mode) => qualityCamera(mode) },
   { id: "q-upload-fail", group: "质检", name: "上传失败提示", when: "单张上传失败时在页面中间显示失败结果。", src: "QualityActivity.failureToast",
     render: () => qualityCamera("A0d0", { result: { kind: "error", text: "The photo could not be uploaded. Try again." } }) },
-  { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "这一组最多 10 张。剩下的名额少于这次相册选择时，整次选择都不会加入。", src: "QualityActivity.consumeSelection",
-    render: (mode) => qualityCamera(mode || "A8d0", { status: "Select fewer photos for this group.", kind: "error" }) },
-  { id: "q-done", group: "质检", name: "质检已提交", when: "两组都在质检页通过底部同一个按钮提交。确认后结束这一单。", src: "QualityActivity.completed",
-    render: () => screen({ title: "Quality check", dialog: dialog({ kind: "success", title: "Quality check completed", message: "Quality check completed", ok: "OK", okGo: "q-scan" }), body: "" }) },
-  { id: "q-unconfirmed", group: "质检", name: "质检结果未确认", when: "提交后没有明确回执。先刷新，不要当成已完成。", src: "QualityActivity.submitQuality",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "The quality check was not confirmed. Check the order before submitting again.", kind: "unconfirmed", body: btn("Refresh order", "q-loading") }) },
-  { id: "q-save-fail", group: "质检", name: "质检保存失败", when: "服务明确拒绝保存这批照片。", src: "QualityActivity.submitQuality",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "The quality photos could not be saved. Submit again.", kind: "error", body: btn("Refresh order", "q-ready") }) },
-  { id: "q-issues", group: "质检", name: "服务指出哪一组不合格", when: "回执带了分组问题，例如细节张数不够。", src: "QualityActivity.submitQuality",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "The quality check was not accepted.", kind: "error", body: `
-      <p class="plain">Details · at least 2 (currently 1)</p>
+  { id: "q-too-many", group: "质检", name: "一次选了太多照片", when: "外观最多 7 张，细节最多 5 张。剩下的名额少于这次相册选择时，整次选择都不会加入。", src: "QualityActivity.consumeSelection",
+    render: (mode) => qualityCamera(mode || "A5d0", { status: "Select fewer photos for this group.", kind: "error" }) },
+  { id: "q-done", group: "质检", name: "照片已一次提交", when: "鉴定点和质检照片在同一步提交。确认后结束这一单，再扫一次工位码。", src: "QualityActivity.completed",
+    render: () => screen({ title: "Point photography", dialog: dialog({ kind: "success", title: "Photos submitted", message: "Appraisal and quality photos submitted", ok: "OK", okGo: "q-scan" }), body: "" }) },
+  { id: "q-unconfirmed", group: "质检", name: "提交结果未确认", when: "提交后没有明确回执。先刷新，不要当成已完成。", src: "QualityActivity.submitQuality",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "The photos were not confirmed. Check the order before submitting again.", kind: "unconfirmed", body: btn("Refresh order", "q-loading") }) },
+  { id: "q-save-fail", group: "质检", name: "照片保存失败", when: "服务明确拒绝保存这批照片。", src: "QualityActivity.submitQuality",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "The photos could not be saved. Submit again.", kind: "error", body: btn("Refresh order", "q-ready") }) },
+  { id: "q-issues", group: "质检", name: "服务指出外观张数不够", when: "回执带了分组问题。细节可以不拍，外观少于 3 张才会被退回。", src: "QualityActivity.submitQuality",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "The photos were not accepted.", kind: "error", body: `
+      <p class="plain">Appearance · at least 3 (currently 2)</p>
       ${btn("Refresh order", "q-partial")}
     ` }) },
-  { id: "q-config", group: "质检", name: "质检没有配置", when: "商品没有可用的外观或细节要求。", src: "QualityActivity.load",
-    render: () => screen({ title: "Quality check", back: "q-scan", status: "Required configuration is not ready. Ask the administrator to check it before continuing.", kind: "error", body: btn("Retry this query", "q-loading") }) },
+  { id: "q-config", group: "质检", name: "拍摄要求没有配置", when: "商品没有可用的外观要求。", src: "QualityActivity.load",
+    render: () => screen({ title: "Point photography", back: "q-scan", status: "Required configuration is not ready. Ask the administrator to check it before continuing.", kind: "error", body: btn("Retry this query", "q-loading") }) },
 
-  { id: "cap-scan", group: "点位拍照", name: "扫描转运标开始拍照", when: "首轮鉴定拍照。扫到转运标后才加载点位。", src: "CaptureActivity.scan",
-    render: () => screen({ title: "Point photography", back: "msg-badge", body: finder("Scan the Code 128 barcode on the outer transfer label.") }) },
-  { id: "cap-quality-first", group: "点位拍照", name: "要先做质检", when: "订单还停在质检，不能开始拍照。", src: "CaptureActivity.locate",
-    render: () => screen({ title: "Point photography", back: "cap-scan", status: "Complete the quality check before point photography.", kind: "info", body: btn("Scan another package", "cap-scan") }) },
+  { id: "cap-scan", group: "点位拍照", name: "扫描转运标开始拍照", when: "扫一次转运标，同时开始鉴定点和质检。结束时再扫一次工位码。", src: "CaptureActivity.scan",
+    render: () => screen({ title: "Point photography", back: "msg-badge", body: finder("Scan the Code 128 barcode once. This scan covers appraisal and quality photos.") }) },
+  { id: "cap-quality-first", group: "点位拍照", name: "鉴定和质检在同一步", when: "不再要求先单独完成质检。列表里先是鉴定点，下面是外观和细节。", src: "CaptureActivity.render",
+    render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints()) }) },
   { id: "cap-terminated", group: "点位拍照", name: "拍照时订单已终止", when: "这轮还没开始，订单就结束了。", src: "CaptureActivity.locate",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "Terminated by platform", kind: "error", body: btn("Scan another package", "cap-scan") }) },
-  { id: "cap-points", group: "点位拍照", name: "本轮点位进度", when: "进入传图先落在当前品牌，并列出全部鉴定点。底部可以改品牌。必传点没齐时，提交是灰的。", src: "CaptureActivity.render",
+  { id: "cap-points", group: "点位拍照", name: "本轮点位进度", when: "先列鉴定点，下面是质检。必传鉴定点没齐时，质检不能拍，提交是灰的。", src: "CaptureActivity.render",
     render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({ front: "done", serial: "spin" })) }) },
-  { id: "cap-ready", group: "点位拍照", name: "点位齐了，可以提交", when: "必传点都已上传。底部提交点亮。选拍点可以还空着。", src: "CaptureActivity.confirmSubmission",
+  { id: "cap-ready", group: "点位拍照", name: "鉴定和质检都可以提交", when: "必传鉴定点已齐，外观达到 3 张。细节可以还空着。底部一次提交两组照片。", src: "CaptureActivity.confirmSubmission",
     render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({
       front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done", interior: "skip"
-    })) }) },
+    }), { appearance: 3, detail: 0 }) }) },
   { id: "cap-camera", group: "点位拍照", name: "正在拍摄一个点位", when: "点任意鉴定点进入相机。可开闪光灯，也可从相册上传。底部可以跳过当前点位。必传点没齐时，最右侧提交保持关闭。", src: "CaptureActivity.captureControls",
     render: () => screen({ title: "Serial", back: "cap-points", flush: true, body: pointCamera(bagPoints({ front: "done", hardware: "done" }), "serial") }) },
   { id: "cap-checking", group: "点位拍照", name: "正在检查照片", when: "照片已拍下，鉴定服务还在检查清不清晰。", src: "CaptureActivity",
@@ -828,10 +854,10 @@ const CASES = [
       block: area("", "Reason for skipping") + err("Enter a reason to skip this point."),
       ok: "Confirm", cancel: "Cancel", cancelGo: "cap-camera"
     }) }) },
-  { id: "cap-detail", group: "点位拍照", name: "必传点已齐，提交点亮", when: "必传点都已上传。相机条最右侧的提交点亮，可以送去鉴定，也可以重拍或看下一张。", src: "CaptureActivity.openPointDetails",
+  { id: "cap-detail", group: "点位拍照", name: "鉴定点齐了，进入质检", when: "必传鉴定点都已上传。相机右侧变成 Next，进入外观拍摄，不在这里直接提交。", src: "CaptureActivity.openPointDetails",
     render: () => screen({ title: "Front", back: "cap-points", flush: true, body: pointCamera(bagPoints({
       front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done"
-    }), "front", { shot: true }) }) },
+    }), "front", { shot: true, ready: true, submitLabel: "Next", submitGo: "q-camera@A0d0", reviewGo: "q-camera@A0d0" }) }) },
   { id: "cap-closed", group: "点位拍照", name: "这一轮已关闭", when: "轮次结束后不能再改照片。需重新扫转运标。", src: "CaptureActivity.loadPoints",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "This round is closed. Scan the transfer label to refresh the order.", kind: "info", body: btn("Refresh order", "cap-scan") }) },
   { id: "cap-wrong", group: "点位拍照", name: "扫到了别的订单", when: "补拍时转运标必须属于消息里那张订单。", src: "CaptureActivity.locate",
@@ -842,7 +868,7 @@ const CASES = [
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "No capture points are configured for this product. Contact warehouse support.", kind: "error", body: btn("Scan another package", "cap-scan") }) },
   { id: "cap-unavailable", group: "点位拍照", name: "点位列表取不到", when: "拍摄要求接口失败，可重试。", src: "CaptureActivity.loadPoints",
     render: () => screen({ title: "Point photography", back: "cap-scan", status: "The service could not return the required capture points.", kind: "error", body: `${btn("Retry this query", "cap-points")}${btn("Scan another package", "cap-scan")}` }) },
-  { id: "cap-confirm", group: "点位拍照", name: "提交直接送出", when: "必传点齐了就提交，不再弹出确认。直接显示照片已收到。", src: "CaptureActivity.confirmSubmission",
+  { id: "cap-confirm", group: "点位拍照", name: "提交直接送出", when: "鉴定必传点和外观张数都齐了就提交，不再弹出确认。细节可以不拍。", src: "CaptureActivity.confirmSubmission",
     render: () => screen({ title: "Point photography", back: "cap-scan", result: { kind: "success", text: "Photos submitted" }, body: btn("Scan another package", "cap-scan", { primary: true }) }) },
   { id: "cap-ack", group: "点位拍照", name: "照片已提交", when: "服务确认收到。补拍会回到消息，首轮拍照回到扫描。", src: "CaptureActivity.readSubmission",
     render: () => screen({ title: "Point photography", back: "cap-scan", result: { kind: "success", text: "Photos submitted" }, body: btn("Scan another package", "cap-scan", { primary: true }) }) },
@@ -851,7 +877,7 @@ const CASES = [
   { id: "cap-group", group: "点位拍照", name: "换一组拍摄点", when: "只有 Change brand 这一个入口。确认后会清掉当前这组已拍的照片。", src: "CaptureActivity.confirmGroup",
     render: () => screen({ title: "Point photography", back: "cap-scan", tight: true, body: pointBoard(bagPoints({
       front: "done", hardware: "done", serial: "done", logo: "done", stitch: "done", stamp: "done", interior: "skip"
-    })), dialog: dialog({
+    }), { appearance: 3, detail: 0 }), dialog: dialog({
       kind: "unconfirmed", title: "Change brand", message: "Remove the saved photos from this point?",
       ok: "Confirm", okGo: "cap-points", cancel: "Cancel", cancelGo: "cap-ready"
     }) }) },

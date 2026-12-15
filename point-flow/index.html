@@ -108,6 +108,22 @@
     .file { display: block; width: 100%; margin-top: 12px; text-align: center; color: #0958d9; font-weight: 600; }
     .done { height: 100%; display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; padding: 24px; }
     .done .mark { width: 64px; height: 64px; border-radius: 50%; background: #52c41a; color: white; display: grid; place-items: center; font-size: 32px; }
+    .section-label { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: rgba(0,0,0,.45); }
+    .quality-block { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+    .q-card { background: white; border-radius: 8px; padding: 14px 12px 12px; }
+    .q-card.is-locked { opacity: .72; }
+    .q-card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .q-card h3::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--blue-2); flex: none; }
+    .q-card h3 em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); }
+    .q-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .q-photo { position: relative; display: block; width: 100%; aspect-ratio: 1; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 8px; background: #f4efe8 center/cover no-repeat; }
+    .q-photo.add { display: grid; place-items: center; border: 1px dashed #d9d9d9; background: white; color: rgba(0,0,0,.35); font-size: 28px; line-height: 1; }
+    .q-photo.add:disabled { opacity: .45; cursor: not-allowed; }
+    .q-note, .q-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .q-note { margin-top: 10px; }
+    .q-photo .x, .strip-cell .x { position: absolute; top: 2px; right: 2px; z-index: 1; width: 18px; height: 18px; border: 0; border-radius: 50%; background: rgba(0,0,0,.45); color: white; font-size: 12px; line-height: 18px; padding: 0; }
+    .strip-cell { cursor: pointer; }
+    .shot-note { grid-area: skip; margin: 0; max-width: 280px; color: var(--muted); font-size: 12px; line-height: 1.35; text-align: center; }
   </style>
 </head>
 <body>
@@ -144,6 +160,10 @@
       { code: "WS-1002", no: 2 },
       { code: "WS-1003", no: 3 }
     ];
+    const APPEARANCE_MIN = 3;
+    const APPEARANCE_MAX = 7;
+    const DETAIL_MAX = 5;
+    const QUALITY_NOTE = "Don’t repeat exterior views or defects already in the appraisal photos. Add only the parts still missing.";
     const state = {
       screen: "bind",
       station: null,
@@ -158,7 +178,11 @@
       skipError: false,
       album: false,
       brandAsk: false,
-      seenStrip: false
+      seenStrip: false,
+      quality: { appearance: [], details: [] },
+      qGroup: "appearance",
+      qIndex: 0,
+      focusQuality: false
     };
     const app = document.querySelector("#app");
 
@@ -220,13 +244,33 @@
       return canvas.toDataURL("image/jpeg", 0.8);
     }
 
+    function qMax(group) { return (group || state.qGroup) === "appearance" ? APPEARANCE_MAX : DETAIL_MAX; }
+    function qList(group) { return state.quality[group || state.qGroup]; }
+    function appraisalReady() { return requiredDone(); }
+    function qualityReady() {
+      const appearance = state.quality.appearance.length;
+      return appearance >= APPEARANCE_MIN && appearance <= APPEARANCE_MAX && state.quality.details.length <= DETAIL_MAX;
+    }
+    function jobReady() { return appraisalReady() && qualityReady(); }
+    function resetCapture() {
+      state.shot = {};
+      state.tries = {};
+      state.active = "front";
+      state.quality = { appearance: [], details: [] };
+      state.qGroup = "appearance";
+      state.qIndex = 0;
+      state.seenStrip = false;
+    }
     function render() {
       const strip = document.querySelector("#strip");
       if (strip) state.stripLeft = strip.scrollLeft;
+      const listBody = document.querySelector("#list-body");
+      if (listBody) state.listTop = listBody.scrollTop;
       if (state.screen === "bind" || state.screen === "checkout") return stationScan(state.screen);
       if (state.screen === "scan") scan();
       else if (state.screen === "list") list();
       else if (state.screen === "done") return done();
+      else if (state.screen === "quality") qualityCamera();
       else camera();
       if (state.rescan) return stationScan("switch");
       mountStation();
@@ -278,7 +322,7 @@
           <div class="scan">
             <p>Scan the Code 128 barcode on the outer transfer label.</p>
             <button class="finder" id="scan" aria-label="Scan transfer label"><i></i></button>
-            <p class="lead">Order TTS-10482 · tag TL-88421. Tap the camera to scan.</p>
+            <p class="lead">Order TTS-10482 · tag TL-88421. One scan covers both appraisal and quality photos.</p>
           </div>
         </div>`;
       document.querySelector("#scan").onclick = () => {
@@ -287,8 +331,20 @@
       };
       if (state.busy) app.insertAdjacentHTML("beforeend", `<div class="veil"><div class="orbit"></div><p>Loading capture points…</p></div>`);
     }
+    function qualityCard(group, title, meta, note) {
+      const photos = state.quality[group];
+      const max = qMax(group);
+      const locked = !appraisalReady();
+      const waitAppearance = group === "details" && state.quality.appearance.length < APPEARANCE_MIN;
+      const thumbs = photos.map((src, index) => `<div class="q-photo" style="background-image:url(${src})"><button class="x" type="button" data-remove="${group}:${index}" aria-label="Remove photo">×</button></div>`).join("");
+      const add = photos.length < max
+        ? `<button class="q-photo add" type="button" data-add="${group}" ${locked || waitAppearance ? "disabled" : ""} aria-label="Add ${title} photo">+</button>`
+        : "";
+      return `<section class="q-card${locked ? " is-locked" : ""}"><h3>${title}<em>${meta}</em></h3><div class="q-grid">${thumbs}${add}</div><p class="q-note">${waitAppearance && !locked ? "Available after 3 appearance photos. " : ""}${note}</p></section>`;
+    }
     function list() {
-      const ready = requiredDone();
+      const ready = jobReady();
+      const locked = !appraisalReady();
       const cells = POINTS.map((item) => {
         const status = statusOf(item.id);
         const photo = state.shot[item.id] && state.shot[item.id].src;
@@ -305,24 +361,60 @@
       app.innerHTML = `
         <header class="bar"><button class="back" id="back-scan" aria-label="Back">‹</button><h1>Point photography</h1></header>
         <div class="hair"></div>
-        <div class="body">
+        <div class="body" id="list-body">
           <div class="brand-card"><span class="brand-thumb"></span><span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span></div>
-          <p class="lead">Hardware and Stamp are not accepted the first time. After every point is sent, the camera opens Hardware, then Stamp. When both have passed, it stops jumping.</p>
+          <p class="lead">Photograph the appraisal points first, then the quality photos.</p>
+          <h2 class="section-label">Appraisal</h2>
           <div class="guides">${cells}</div>
+          <p class="q-hint">Hardware and Stamp are declined the first time. Retake them after the other points, then continue.</p>
+          <div class="quality-block" id="quality">
+            <h2 class="section-label">Quality check</h2>
+            <p class="q-hint">${QUALITY_NOTE}</p>
+            ${locked ? `<p class="q-hint">Finish the required appraisal points first.</p>` : ""}
+            ${qualityCard("appearance", "Appearance", `${state.quality.appearance.length}/${APPEARANCE_MAX} · at least ${APPEARANCE_MIN}`, "At least 3, at most 7. The first photo is the cover.")}
+            ${qualityCard("details", "Details", `up to ${DETAIL_MAX}`, "Optional. Leave empty if nothing else is needed.")}
+          </div>
           <div class="foot">
             <button class="brand-change" id="brand">Change brand</button>
             <button class="btn primary" id="submit" ${ready ? "" : "disabled"}>Submit photos</button>
           </div>
         </div>
-        ${state.brandAsk ? `<div class="mask"><div class="dialog"><h2>Change brand</h2><p>Remove the saved photos from this point?</p><div class="dialog-actions"><button id="brand-no">Cancel</button><button id="brand-yes">Confirm</button></div></div></div>` : ""}`;
+        ${state.brandAsk ? `<div class="mask"><div class="dialog"><h2>Change brand</h2><p>Remove the saved photos for this product?</p><div class="dialog-actions"><button id="brand-no">Cancel</button><button id="brand-yes">Confirm</button></div></div></div>` : ""}`;
+      const listBody = document.querySelector("#list-body");
+      if (state.focusQuality) {
+        const block = document.querySelector("#quality");
+        if (block) block.scrollIntoView({ block: "start" });
+        state.focusQuality = false;
+      } else if (listBody && state.listTop) {
+        listBody.scrollTop = state.listTop;
+      }
       document.querySelector("#back-scan").onclick = () => { state.screen = "scan"; render(); };
       document.querySelectorAll(".guide").forEach((node) => node.onclick = () => open(node.dataset.id));
+      document.querySelectorAll("[data-add]").forEach((node) => node.onclick = () => openQuality(node.dataset.add));
+      document.querySelectorAll(".q-photo .x").forEach((node) => node.onclick = (event) => {
+        event.stopPropagation();
+        const [group, index] = node.dataset.remove.split(":");
+        state.quality[group].splice(Number(index), 1);
+        render();
+      });
       document.querySelector("#brand").onclick = () => { state.brandAsk = true; render(); };
       document.querySelector("#submit").onclick = () => { if (ready) finish(); };
       const no = document.querySelector("#brand-no");
       const yes = document.querySelector("#brand-yes");
       if (no) no.onclick = () => { state.brandAsk = false; render(); };
-      if (yes) yes.onclick = () => { state.shot = {}; state.tries = {}; state.brandAsk = false; state.active = "front"; render(); };
+      if (yes) yes.onclick = () => { state.brandAsk = false; resetCapture(); render(); };
+    }
+    function openQuality(group) {
+      if (!appraisalReady()) return;
+      const photos = state.quality[group];
+      const max = qMax(group);
+      state.qGroup = group;
+      state.qIndex = photos.length < max ? photos.length : Math.max(0, photos.length - 1);
+      state.screen = "quality";
+      state.album = false;
+      state.skip = false;
+      state.seenStrip = false;
+      render();
     }
     function open(id) {
       state.active = id;
@@ -332,10 +424,15 @@
       state.seenStrip = false;
       render();
     }
+    function appraisalAction() {
+      if (!appraisalReady()) return { on: false, label: "Submit", run: null };
+      if (!qualityReady()) return { on: true, label: "Next", run: () => openQuality("appearance") };
+      return { on: true, label: "Submit", run: finish };
+    }
     function camera() {
       if (statusOf(state.active) === "checking") moveOn(state.active);
       const item = point(state.active);
-      const ready = requiredDone();
+      const action = appraisalAction();
       const progress = `${finishedCount()}/${POINTS.length}`;
       const cells = POINTS.map((entry) => {
         const status = statusOf(entry.id);
@@ -359,7 +456,7 @@
           ${stage}
           <div class="shot-strip">
             <div class="strip-scroll" id="strip"><span class="strip-pad"></span>${cells}<span class="strip-pad"></span></div>
-            <button class="strip-go ${ready ? "on" : ""}" id="strip-submit" ${ready ? "" : "disabled"}><b>${progress}</b><span>Submit</span></button>
+            <button class="strip-go ${action.on ? "on" : ""}" id="strip-submit" ${action.on ? "" : "disabled"}><b>${progress}</b><span>${action.label}</span></button>
           </div>
           <div class="shot-tools">
             <button class="flash ${state.flash ? "on" : ""}" id="flash" aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="${state.flash ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
@@ -368,7 +465,7 @@
             <button class="point-skip" id="skip">Skip</button>
           </div>
         </div></div>
-        ${state.album ? album() : ""}
+        ${state.album ? album(item.name) : ""}
         ${state.skip ? skipDialog() : ""}`;
       centerStrip(!state.seenStrip);
       state.seenStrip = true;
@@ -379,20 +476,20 @@
       document.querySelector("#gallery").onclick = () => { state.album = true; render(); };
       document.querySelector("#skip").onclick = () => { state.skip = true; state.skipError = false; render(); };
       const submit = document.querySelector("#strip-submit");
-      if (ready) submit.onclick = finish;
-      bindOverlays(item.id);
+      if (action.on) submit.onclick = action.run;
+      bindOverlays(item.id, (src) => upload(item.id, src));
     }
-    function album() {
+    function album(label) {
       const samples = TONES.slice(0, 3).map((color, index) => `<button data-sample="${index}" style="background:${color}" aria-label="Album photo ${index + 1}"></button>`).join("");
-      return `<div class="sheet"><h2>Select one photo</h2><p class="lead">Only one image is used, for ${point(state.active).name}.</p><div class="album">${samples}</div><button class="file" id="pick-file" type="button">Choose one from this device</button><input id="file" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"><button class="btn" id="album-cancel" type="button">Cancel</button></div>`;
+      return `<div class="sheet"><h2>Select one photo</h2><p class="lead">Only one image is used, for ${label}.</p><div class="album">${samples}</div><button class="file" id="pick-file" type="button">Choose one from this device</button><input id="file" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"><button class="btn" id="album-cancel" type="button">Cancel</button></div>`;
     }
     function skipDialog() {
       return `<div class="mask"><div class="dialog"><h2>Skip ${point(state.active).name}</h2><p>A reason is required.</p><textarea id="reason" placeholder="Reason for skipping"></textarea>${state.skipError ? `<p class="err">Enter a reason.</p>` : ""}<div class="dialog-actions"><button id="skip-no">Cancel</button><button id="skip-yes">Confirm</button></div></div></div>`;
     }
-    function bindOverlays(id) {
+    function bindOverlays(id, accept) {
       document.querySelectorAll("[data-sample]").forEach((node) => node.onclick = () => {
         state.album = false;
-        upload(id, paintColor(TONES[Number(node.dataset.sample)] || "#8d6a45"));
+        accept(paintColor(TONES[Number(node.dataset.sample)] || "#8d6a45"));
       });
       const file = document.querySelector("#file");
       const pick = document.querySelector("#pick-file");
@@ -401,7 +498,7 @@
         const chosen = file.files && file.files[0];
         if (!chosen) return;
         const reader = new FileReader();
-        reader.onload = () => { state.album = false; upload(id, reader.result); };
+        reader.onload = () => { state.album = false; accept(reader.result); };
         reader.readAsDataURL(chosen);
       };
       const cancel = document.querySelector("#album-cancel");
@@ -467,13 +564,101 @@
       state.fail = null;
       render();
     }
+    function qualityTone() {
+      const list = qList();
+      const index = state.qIndex < list.length ? state.qIndex : list.length;
+      return TONES[index % TONES.length];
+    }
+    function shootQuality(src) {
+      const list = qList();
+      const max = qMax();
+      if (state.qIndex < list.length) {
+        list[state.qIndex] = src;
+        state.qIndex = Math.min(state.qIndex + 1, list.length < max ? list.length : list.length - 1);
+      } else if (list.length < max) {
+        list.push(src);
+        state.qIndex = list.length < max ? list.length : list.length - 1;
+      }
+      state.album = false;
+      state.seenStrip = true;
+      render();
+    }
+    function qualityCamera() {
+      const group = state.qGroup;
+      const appearance = group === "appearance";
+      const list = qList();
+      const max = qMax();
+      if (state.qIndex > list.length || (state.qIndex === list.length && list.length >= max)) {
+        state.qIndex = Math.max(0, Math.min(state.qIndex, list.length < max ? list.length : list.length - 1));
+      }
+      const count = list.length;
+      const full = count >= max ? " This group is full." : "";
+      const needAppearance = state.quality.appearance.length < APPEARANCE_MIN;
+      const caption = appearance
+        ? `Add an area the appraisal photos don’t cover. At least 3, at most 7. The first photo is the cover.${full}`
+        : needAppearance
+          ? "Add at least 3 appearance photos before submitting. Detail photos are optional."
+          : `Optional, up to 5. Add a missing part, or submit if nothing else is needed.${full}`;
+      const cells = list.map((src, index) => `<div class="strip-cell ${index === state.qIndex ? "current" : ""}" data-index="${index}"><span class="ph" style="background-image:url(${src})"></span><button class="x" type="button" data-remove="${index}" aria-label="Remove photo">×</button></div>`).join("");
+      const empty = count < max
+        ? `<div class="strip-cell ${count === state.qIndex ? "current" : ""}" data-index="${count}" aria-label="Next photo">${art(appearance ? "front" : "interior")}</div>`
+        : "";
+      const progress = appearance
+        ? (count < APPEARANCE_MIN ? `${count}/${APPEARANCE_MIN}` : `${count}/${APPEARANCE_MAX}`)
+        : `${count}/${DETAIL_MAX}`;
+      const nextLabel = appearance || state.quality.appearance.length < APPEARANCE_MIN ? "Next" : "Submit";
+      const nextOn = appearance ? count >= APPEARANCE_MIN : true;
+      app.innerHTML = `
+        <header class="bar"><button class="back" id="back-list" aria-label="Back">‹</button><h1>${appearance ? "Appearance" : "Details"}</h1></header>
+        <div class="hair"></div>
+        <div class="body flush"><div class="shot-cam">
+          <div class="shot-stage"><p class="focus-tip">Can’t focus? Tap the subject.</p><span class="shot-example">${art(appearance ? "front" : "interior")}</span><span class="shot-guide">${art(appearance ? "front" : "interior")}</span><p class="shot-caption">${caption}</p></div>
+          <div class="shot-strip">
+            <div class="strip-scroll" id="strip"><span class="strip-pad"></span>${cells}${empty}<span class="strip-pad"></span></div>
+            <button class="strip-go ${nextOn ? "on" : ""}" id="strip-next" ${nextOn ? "" : "disabled"}><b>${progress}</b><span>${nextLabel}</span></button>
+          </div>
+          <div class="shot-tools">
+            <button class="flash ${state.flash ? "on" : ""}" id="flash" aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="${state.flash ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+            <button class="shutter" id="shutter">${appearance && count < APPEARANCE_MIN ? "Required" : "Photo"}</button>
+            <button class="gallery" id="gallery" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+            <p class="shot-note">Don’t repeat parts already in the appraisal photos.</p>
+          </div>
+        </div></div>
+        ${state.album ? album(appearance ? "Appearance" : "Details") : ""}`;
+      centerStrip(!state.seenStrip);
+      state.seenStrip = true;
+      document.querySelector("#back-list").onclick = () => { state.screen = "list"; state.focusQuality = true; render(); };
+      document.querySelectorAll(".strip-cell").forEach((node) => node.onclick = (event) => {
+        if (event.target.closest(".x")) return;
+        state.qIndex = Number(node.dataset.index);
+        state.seenStrip = true;
+        render();
+      });
+      document.querySelectorAll(".strip-cell .x").forEach((node) => node.onclick = (event) => {
+        event.stopPropagation();
+        list.splice(Number(node.dataset.remove), 1);
+        if (state.qIndex > list.length) state.qIndex = list.length;
+        state.seenStrip = true;
+        render();
+      });
+      document.querySelector("#flash").onclick = () => { state.flash = !state.flash; render(); };
+      document.querySelector("#shutter").onclick = () => shootQuality(paintColor(qualityTone()));
+      document.querySelector("#gallery").onclick = () => { state.album = true; render(); };
+      const next = document.querySelector("#strip-next");
+      if (nextOn) next.onclick = () => {
+        if (appearance) openQuality("details");
+        else if (state.quality.appearance.length < APPEARANCE_MIN) openQuality("appearance");
+        else finish();
+      };
+      bindOverlays(group, shootQuality);
+    }
     function done() {
       app.innerHTML = `
         <header class="bar"><h1>Point photography</h1></header>
         <div class="hair"></div>
-        <div class="done"><div class="mark">✓</div><h2>Job ended</h2><p class="lead">${stationLabel()} confirmed. Order TTS-10482 · ${finishedCount()} of ${POINTS.length} points sent.</p><button class="btn primary" id="again">Start again</button></div>`;
+        <div class="done"><div class="mark">✓</div><h2>Job ended</h2><p class="lead">${stationLabel()} confirmed. Order TTS-10482 · ${finishedCount()} appraisal points, ${state.quality.appearance.length} appearance, ${state.quality.details.length} details.</p><button class="btn primary" id="again">Start again</button></div>`;
       document.querySelector("#again").onclick = () => {
-        state.screen = "bind"; state.station = null; state.rescan = false; state.shot = {}; state.tries = {}; state.active = "front"; state.seenStrip = false; render();
+        state.screen = "bind"; state.station = null; state.rescan = false; resetCapture(); render();
       };
     }
     render();
