@@ -223,30 +223,29 @@ function home(unread) {
     </div>
   ` });
 }
-const QUALITY_NOTE = "Don’t repeat exterior views or defects already in the appraisal photos. Add only the parts still missing.";
+const QUALITY_NOTE = "Add only missing parts.";
 const APPEARANCE_MIN = 3;
 const APPEARANCE_MAX = 7;
 const DETAIL_MAX = 5;
 const QUALITY_BAG = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#f4efe8"/><path d="M22 26h20l-1.6 20H23.6L22 26z" fill="#c4a27a"/><path d="M26 26c0-5 3.2-9 6-9s6 4 6 9" fill="none" stroke="#c4a27a" stroke-width="2.4"/><rect x="29" y="33" width="6" height="5" rx="1" fill="#ead8c0"/></svg>`;
-function qualityPhotos(count) {
-  return Array.from({ length: count }, () => `<div class="q-photo">${QUALITY_BAG}</div>`).join("");
-}
-function qualitySection(title, note, count, max, addGo) {
-  const add = count >= max ? "" : addGo
-    ? `<button class="q-photo add" data-go="${addGo}" aria-label="Add photo">+</button>`
-    : `<button class="q-photo add" disabled aria-label="Add photo">+</button>`;
-  return `<section class="q-card${addGo || count >= max ? "" : " is-locked"}"><h3>${title}</h3><div class="q-grid">${qualityPhotos(count)}${add}</div><p class="q-note">${note}</p></section>`;
+function qualitySection(title, count, max, addGo) {
+  const slots = Array.from({ length: max }, (_, index) => {
+    if (index < count) return `<div class="q-photo">${QUALITY_BAG}<i class="ok-check" aria-hidden="true"></i></div>`;
+    return addGo
+      ? `<button class="q-photo placeholder" data-go="${addGo}" aria-label="Add photo">${QUALITY_BAG}</button>`
+      : `<button class="q-photo placeholder" disabled aria-label="Add photo">${QUALITY_BAG}</button>`;
+  }).join("");
+  const locked = !addGo && count < max;
+  return `<section class="q-card${locked ? " is-locked" : ""}"><h3>${title}</h3><div class="q-grid">${slots}</div></section>`;
 }
 function qualityBands(appearance, detail, locked) {
   const appearanceGo = locked ? "" : `q-camera@A${appearance}d${detail}`;
-  const detailLocked = locked || appearance < APPEARANCE_MIN;
-  const detailGo = detailLocked ? "" : `q-camera@D${detail}a${appearance}`;
+  const detailGo = locked || appearance < APPEARANCE_MIN ? "" : `q-camera@D${detail}a${appearance}`;
   return `<div class="quality-block">
     <h2 class="section-label">Quality check</h2>
     <p class="q-hint">${QUALITY_NOTE}</p>
-    ${locked ? `<p class="q-hint">Finish the required appraisal points first.</p>` : ""}
-    ${qualitySection(`Appearance<em>${appearance}/${APPEARANCE_MAX} · at least ${APPEARANCE_MIN}</em>`, "At least 3, at most 7. The first photo is the cover.", appearance, APPEARANCE_MAX, appearanceGo)}
-    ${qualitySection(`Details<em>up to ${DETAIL_MAX}</em>`, `${detailLocked && !locked ? "Available after 3 appearance photos. " : ""}Optional. Leave empty if nothing else is needed.`, detail, DETAIL_MAX, detailGo)}
+    ${qualitySection(`Appearance<em>${appearance}/7 · min 3</em>`, appearance, APPEARANCE_MAX, appearanceGo)}
+    ${qualitySection(`Details<em>${detail}/5</em>`, detail, DETAIL_MAX, detailGo)}
   </div>`;
 }
 function parseQuality(mode) {
@@ -309,10 +308,8 @@ function qualityCamera(mode, extra = {}) {
       example: false,
       skip: false,
       caption: detail
-        ? (a < APPEARANCE_MIN
-          ? "Add at least 3 appearance photos before submitting. Detail photos are optional."
-          : "Optional, up to 5. Add a missing part, or return and submit if nothing else is needed.")
-        : "Add an area the appraisal photos don’t cover. At least 3, at most 7. The first photo is the cover.",
+        ? (a < APPEARANCE_MIN ? "Appearance first." : "Optional.")
+        : "Add only missing parts.",
       shutterGo,
       galleryGo,
       ready,
@@ -374,7 +371,7 @@ function pointBoard(items, opt = {}) {
       <span class="brand-thumb ph"></span>
       <span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span>
     </div>
-    <p class="point-lead">${opt.lead || "Photograph the appraisal points first, then the quality photos."}</p>
+    <p class="point-lead">${opt.lead || "Appraisal first, then quality."}</p>
     <h2 class="section-label">Appraisal</h2>
     <div class="guides">${cells}</div>
     ${showQuality ? qualityBands(appearance, detail, locked) : ""}

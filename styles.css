@@ -612,16 +612,8 @@ select.field:disabled { opacity: 1; color: var(--text); }
   background: #f4efe8;
 }
 .q-photo svg { display: block; width: 100%; height: 100%; }
-.q-photo.add {
-  display: grid;
-  place-items: center;
-  border: 1px dashed #d9d9d9;
-  background: white;
-  color: rgba(0, 0, 0, 0.35);
-  font-size: 28px;
-  line-height: 1;
-}
-.q-photo.add:hover { border-color: var(--blue-2); color: var(--blue-2); }
+.q-photo.placeholder { cursor: pointer; padding: 0; }
+.q-photo.placeholder:disabled { cursor: not-allowed; }
 .q-note {
   margin: 10px 0 0;
   color: var(--text-tertiary);

@@ -117,8 +117,9 @@
     .q-card h3 em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); }
     .q-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .q-photo { position: relative; display: block; width: 100%; aspect-ratio: 1; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 8px; background: #f4efe8 center/cover no-repeat; }
-    .q-photo.add { display: grid; place-items: center; border: 1px dashed #d9d9d9; background: white; color: rgba(0,0,0,.35); font-size: 28px; line-height: 1; }
-    .q-photo.add:disabled { opacity: .45; cursor: not-allowed; }
+    .q-photo.placeholder { cursor: pointer; padding: 0; }
+    .q-photo.placeholder:disabled { cursor: not-allowed; }
+    .q-photo svg { display: block; width: 100%; height: 100%; }
     .q-note, .q-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
     .q-note { margin-top: 10px; }
     .q-photo .x, .strip-cell .x { position: absolute; top: 2px; right: 2px; z-index: 1; width: 18px; height: 18px; border: 0; border-radius: 50%; background: rgba(0,0,0,.45); color: white; font-size: 12px; line-height: 18px; padding: 0; }
@@ -163,7 +164,8 @@
     const APPEARANCE_MIN = 3;
     const APPEARANCE_MAX = 7;
     const DETAIL_MAX = 5;
-    const QUALITY_NOTE = "Don’t repeat exterior views or defects already in the appraisal photos. Add only the parts still missing.";
+    const QUALITY_NOTE = "Add only missing parts.";
+    const SLOT = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#f4efe8"/><path d="M22 26h20l-1.6 20H23.6L22 26z" fill="#c4a27a"/><path d="M26 26c0-5 3.2-9 6-9s6 4 6 9" fill="none" stroke="#c4a27a" stroke-width="2.4"/><rect x="29" y="33" width="6" height="5" rx="1" fill="#ead8c0"/></svg>`;
     const state = {
       screen: "bind",
       station: null,
@@ -331,20 +333,21 @@
       };
       if (state.busy) app.insertAdjacentHTML("beforeend", `<div class="veil"><div class="orbit"></div><p>Loading capture points…</p></div>`);
     }
-    function qualityCard(group, title, meta, note) {
+    function qualityCard(group, title, meta) {
       const photos = state.quality[group];
       const max = qMax(group);
       const locked = !appraisalReady();
       const waitAppearance = group === "details" && state.quality.appearance.length < APPEARANCE_MIN;
-      const thumbs = photos.map((src, index) => `<div class="q-photo" style="background-image:url(${src})"><button class="x" type="button" data-remove="${group}:${index}" aria-label="Remove photo">×</button></div>`).join("");
-      const add = photos.length < max
-        ? `<button class="q-photo add" type="button" data-add="${group}" ${locked || waitAppearance ? "disabled" : ""} aria-label="Add ${title} photo">+</button>`
-        : "";
-      return `<section class="q-card${locked ? " is-locked" : ""}"><h3>${title}<em>${meta}</em></h3><div class="q-grid">${thumbs}${add}</div><p class="q-note">${waitAppearance && !locked ? "Available after 3 appearance photos. " : ""}${note}</p></section>`;
+      const slots = Array.from({ length: max }, (_, index) => {
+        if (photos[index]) {
+          return `<div class="q-photo" style="background-image:url(${photos[index]})"><button class="x" type="button" data-remove="${group}:${index}" aria-label="Remove photo">×</button></div>`;
+        }
+        return `<button class="q-photo placeholder" type="button" data-add="${group}" ${locked || waitAppearance ? "disabled" : ""} aria-label="${title} ${index + 1}">${SLOT}</button>`;
+      }).join("");
+      return `<section class="q-card${locked ? " is-locked" : ""}"><h3>${title}<em>${meta}</em></h3><div class="q-grid">${slots}</div></section>`;
     }
     function list() {
       const ready = jobReady();
-      const locked = !appraisalReady();
       const cells = POINTS.map((item) => {
         const status = statusOf(item.id);
         const photo = state.shot[item.id] && state.shot[item.id].src;
@@ -363,16 +366,14 @@
         <div class="hair"></div>
         <div class="body" id="list-body">
           <div class="brand-card"><span class="brand-thumb"></span><span class="brand-copy"><i>Handbags</i><strong>Gucci</strong><em>Jackie 1961 small shoulder bag</em></span></div>
-          <p class="lead">Photograph the appraisal points first, then the quality photos.</p>
+          <p class="lead">Appraisal first, then quality.</p>
           <h2 class="section-label">Appraisal</h2>
           <div class="guides">${cells}</div>
-          <p class="q-hint">Hardware and Stamp are declined the first time. Retake them after the other points, then continue.</p>
           <div class="quality-block" id="quality">
             <h2 class="section-label">Quality check</h2>
             <p class="q-hint">${QUALITY_NOTE}</p>
-            ${locked ? `<p class="q-hint">Finish the required appraisal points first.</p>` : ""}
-            ${qualityCard("appearance", "Appearance", `${state.quality.appearance.length}/${APPEARANCE_MAX} · at least ${APPEARANCE_MIN}`, "At least 3, at most 7. The first photo is the cover.")}
-            ${qualityCard("details", "Details", `up to ${DETAIL_MAX}`, "Optional. Leave empty if nothing else is needed.")}
+            ${qualityCard("appearance", "Appearance", `${state.quality.appearance.length}/7 · min 3`)}
+            ${qualityCard("details", "Details", `${state.quality.details.length}/5`)}
           </div>
           <div class="foot">
             <button class="brand-change" id="brand">Change brand</button>
@@ -592,17 +593,19 @@
         state.qIndex = Math.max(0, Math.min(state.qIndex, list.length < max ? list.length : list.length - 1));
       }
       const count = list.length;
-      const full = count >= max ? " This group is full." : "";
       const needAppearance = state.quality.appearance.length < APPEARANCE_MIN;
       const caption = appearance
-        ? `Add an area the appraisal photos don’t cover. At least 3, at most 7. The first photo is the cover.${full}`
+        ? (count >= max ? "Full." : "Add only missing parts.")
         : needAppearance
-          ? "Add at least 3 appearance photos before submitting. Detail photos are optional."
-          : `Optional, up to 5. Add a missing part, or submit if nothing else is needed.${full}`;
-      const cells = list.map((src, index) => `<div class="strip-cell ${index === state.qIndex ? "current" : ""}" data-index="${index}"><span class="ph" style="background-image:url(${src})"></span><button class="x" type="button" data-remove="${index}" aria-label="Remove photo">×</button></div>`).join("");
-      const empty = count < max
-        ? `<div class="strip-cell ${count === state.qIndex ? "current" : ""}" data-index="${count}" aria-label="Next photo">${art(appearance ? "front" : "interior")}</div>`
-        : "";
+          ? "Appearance first."
+          : (count >= max ? "Full." : "Optional.");
+      const cells = Array.from({ length: max }, (_, index) => {
+        const current = index === state.qIndex ? "current" : "";
+        if (list[index]) {
+          return `<div class="strip-cell ${current}" data-index="${index}"><span class="ph" style="background-image:url(${list[index]})"></span><button class="x" type="button" data-remove="${index}" aria-label="Remove photo">×</button></div>`;
+        }
+        return `<div class="strip-cell ${current}" data-index="${index}" aria-label="Photo ${index + 1}">${SLOT}</div>`;
+      }).join("");
       const progress = appearance
         ? (count < APPEARANCE_MIN ? `${count}/${APPEARANCE_MIN}` : `${count}/${APPEARANCE_MAX}`)
         : `${count}/${DETAIL_MAX}`;
@@ -614,14 +617,13 @@
         <div class="body flush"><div class="shot-cam">
           <div class="shot-stage"><p class="focus-tip">Can’t focus? Tap the subject.</p><span class="shot-example">${art(appearance ? "front" : "interior")}</span><span class="shot-guide">${art(appearance ? "front" : "interior")}</span><p class="shot-caption">${caption}</p></div>
           <div class="shot-strip">
-            <div class="strip-scroll" id="strip"><span class="strip-pad"></span>${cells}${empty}<span class="strip-pad"></span></div>
+            <div class="strip-scroll" id="strip"><span class="strip-pad"></span>${cells}<span class="strip-pad"></span></div>
             <button class="strip-go ${nextOn ? "on" : ""}" id="strip-next" ${nextOn ? "" : "disabled"}><b>${progress}</b><span>${nextLabel}</span></button>
           </div>
           <div class="shot-tools">
             <button class="flash ${state.flash ? "on" : ""}" id="flash" aria-label="Flash"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="${state.flash ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
             <button class="shutter" id="shutter">${appearance && count < APPEARANCE_MIN ? "Required" : "Photo"}</button>
             <button class="gallery" id="gallery" aria-label="Gallery"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="6" width="16" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="11" r="1.3" fill="currentColor"/><path d="m4 16 4.2-3.2L12 16l2.2-1.8L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
-            <p class="shot-note">Don’t repeat parts already in the appraisal photos.</p>
           </div>
         </div></div>
         ${state.album ? album(appearance ? "Appearance" : "Details") : ""}`;
@@ -630,7 +632,7 @@
       document.querySelector("#back-list").onclick = () => { state.screen = "list"; state.focusQuality = true; render(); };
       document.querySelectorAll(".strip-cell").forEach((node) => node.onclick = (event) => {
         if (event.target.closest(".x")) return;
-        state.qIndex = Number(node.dataset.index);
+        state.qIndex = Math.min(Number(node.dataset.index), list.length);
         state.seenStrip = true;
         render();
       });
